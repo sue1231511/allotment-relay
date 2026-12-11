@@ -159,7 +159,7 @@ def test_play_http_revise_portrait() -> None:
             client = TestClient(app)
             play = client.get("/play")
             assert play.status_code == 200
-            assert "play.js?v=revise-portrait1" in play.text
+            assert "play.js?v=recoverpw1" in play.text
             manual = client.get("/manual")
             assert manual.status_code == 200
             assert "想改座右铭 / 肖像" in manual.text
