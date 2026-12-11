@@ -124,6 +124,13 @@ async def _plot_one(s: dict, cmd: str) -> str:
                         f"  {land_mod.slot_label(plot)} {pests_mod.pest_suffix(plot).lstrip('·')}"
                     )
                 return "\n".join(lines)
+            if parts[1].lower() in ("全部", "all", "一键", "所有"):
+                if len(parts) < 3:
+                    raise ValueError(pests_mod.BATCH_USAGE)
+                scope = "orchard" if orchard_ctx else ("greenhouse" if greenhouse_ctx else None)
+                result = await pests_mod.handle_all(conn, s, parts[2], scope=scope)
+                await conn.commit()
+                return pests_mod.format_batch(result)
             plot = await _load_named_plot(
                 conn, s["id"], parts[1],
                 orchard_ctx=orchard_ctx, greenhouse_ctx=greenhouse_ctx, fallback_other=True,
