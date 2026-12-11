@@ -617,7 +617,7 @@ HUT_SOFT = {
     "shell_mirror": {"name": "贝壳妆镜", "cost": 42, "emoji": "🪞", "hint": "纯好看，无数值"},
     "quilt_patch": {"name": "拼布薄被", "cost": 36, "emoji": "🧵", "hint": "guild_shift 档信 +1"},
     "cabinet": {"name": "潮柜", "cost": 58, "emoji": "🗄️",
-               "hint": "hut_ops 冰柜 存/取 生鲜；基础 30 种各最多叠 24 份，满了 hut_ops 潮柜 扩（12票/格，顶 60）"},
+               "hint": "hut_ops 冰柜 存/取 生鲜；基础 30 种各最多叠 24 份，满了 hut_ops 潮柜 扩（12票/格，顶 60）；一台就够，再买不叠格子"},
     "compost_bin": {"name": "堆肥桶", "cost": 46, "emoji": "🪣",
                     "hint": "空槽也能装：install soft_1 compost_bin。装完 status 看见桶后 hut_ops 堆肥桶 存 羊粪 3｜取 堆肥 2。桶不是柜子；粪便丢进去沤层，满 7 层结 1 份堆肥"},
     "miner_lamp": {"name": "盐风矿灯", "cost": 42, "emoji": "🪔",
