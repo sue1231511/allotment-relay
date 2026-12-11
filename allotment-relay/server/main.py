@@ -550,6 +550,18 @@ class InviteBindRequest(BaseModel):
     device_id: str = ""
 
 
+class RecoverRequest(BaseModel):
+    """找回：邮箱 + 找回密码。不在模型里校验邮箱格式，错一律走同一句模糊提示。"""
+    email: str = ""
+    password: str = ""
+    device_id: str = ""
+
+
+class RecoveryPasswordRequest(BaseModel):
+    api_key: str = ""
+    password: str = ""
+
+
 @app.post("/api/keys/generate")
 async def generate_key(request: Request, body: KeyRequest):
     from . import invite as invite_mod
