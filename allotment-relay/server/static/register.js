@@ -4,6 +4,10 @@ document.getElementById("key-form").addEventListener("submit", async (e) => {
   const inviteCode = (document.getElementById("invite-code")?.value || peekInviteCode() || "").trim();
   const result = document.getElementById("result");
   result.classList.remove("hidden");
+  if (recoveryPassword && recoveryPassword.length < 8) {
+    result.textContent = "找回密码至少 8 位；不想设就留空。";
+    return;
+  }
   result.innerHTML = "签发中…";
   try {
     const res = await fetch("/api/keys/generate", {
