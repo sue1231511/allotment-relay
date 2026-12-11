@@ -123,6 +123,7 @@ async def _plot_one(s: dict, cmd: str) -> str:
                     lines.append(
                         f"  {land_mod.slot_label(plot)} {pests_mod.pest_suffix(plot).lstrip('·')}"
                     )
+                lines.append("一键：虫害 全部 施药|手工（地陷 全部 填土|围起来；漏风 全部 补网|通风）")
                 return "\n".join(lines)
             if parts[1].lower() in ("全部", "all", "一键", "所有"):
                 if len(parts) < 3:
