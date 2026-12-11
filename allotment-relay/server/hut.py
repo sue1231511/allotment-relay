@@ -3002,7 +3002,28 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
             (s["id"],),
         )).fetchall()
         conn.row_factory = prev_factory
-        for r in fridge_rows:
+        from . import item_traits as traits_mod
+        from .catalog import stacks_needed as _stacks
+        fr_expiry = await traits_mod.storage_expiry(conn, s["id"], "fridge")
+        fr_stack = item_stack_cap("dish_salt_crab_s4", stack_tier=int(s.get("satchel_stack_extra") or 0))
+        fr_used = sum(_stacks(int(r["quantity"] or 0), fr_stack) for r in fridge_rows)
+        cab_items.append(_sku(
+            sid="fridge-cap",
+            kind="look",
+            name="冰箱",
+            emoji="🧊",
+            note=f"{fr_used}/{config.FRIDGE_SLOTS} 格。冰箱固定 {config.FRIDGE_SLOTS} 格，再买一台不会叠加。",
+            detail="熟菜进冰箱。格子满了先取出来吃、卖。",
+            price="看",
+            can=True,
+            target="status",
+        ))
+
+        def _fr_key(r: Any) -> int:
+            info = fr_expiry.get(kitchen._fridge_satchel_item(r["dish_key"], int(r["stars"])))  # noqa: SLF001
+            return int(info["first_at"]) if info else 1 << 62
+
+        for r in sorted(fridge_rows, key=_fr_key):
             label = kitchen._fridge_label(r["dish_key"], r["stars"])
             q = int(r["quantity"] or 0)
             info = fr_expiry.get(kitchen._fridge_satchel_item(r["dish_key"], int(r["stars"])))  # noqa: SLF001
