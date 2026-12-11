@@ -2908,6 +2908,7 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
         tier = int(s.get("satchel_stack_extra") or 0)
         for item, qty in rows:
             used += stacks_needed(qty, item_stack_cap(item, stack_tier=tier))
+            info = cab_expiry.get(item)
             cab_items.append(_sku(
                 sid=f"take-{item}",
                 kind="take",
