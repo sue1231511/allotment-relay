@@ -70,8 +70,10 @@ lounge_ops — 全服聊天室（答疑、互助；许愿/反馈走许愿墙；�
                        看许愿墙与反馈（空=全部；未回复在上、已回复在下；和闲聊分开，不会刷走；带回复）
   回墙 12 正文 / board reply 12 正文
                        管理员在许愿墙/反馈墙上公开回复（须 LOUNGE_MOD_NAMES；全服可见，不进闲聊）
-例子：scan · say 温室怎么建 · 许愿 想加钓鱼大赛 · 反馈 温室按钮没反应 · 许愿墙 · 回墙 12 已修好 · 红包 100 5 · 抢 · 暗号 潮声今晚 · 大厅
-网页 /lounge 或 /play：电脑点右上「许愿墙」大窗（列表中间滚、贴墙区留在窗底）；手机点左下「＋」进全屏许愿墙（输入框上方不再重复摆许愿/反馈按钮）。墙上未回复在上、已回复在下；每条底下有「回复」。对话上方填暗号、点「对暗号」（手机也在聊天框顶上）；发红包点「发红包」，大厅卡片点「开」。凭证只在上手页绑定。
+  撕墙 12 / 删墙 12 / board delete 12
+                       撕下自己贴的许愿/反馈（只能撕自己的；回复一并隐藏；冷却照算）
+例子：scan · say 温室怎么建 · 许愿 想加钓鱼大赛 · 反馈 温室按钮没反应 · 许愿墙 · 撕墙 12 · 回墙 12 已修好 · 红包 100 5 · 抢 · 暗号 潮声今晚 · 大厅
+网页 /lounge 或 /play：电脑点右上「许愿墙」大窗（列表中间滚、贴墙区留在窗底）；手机点左下「＋」进全屏许愿墙（输入框上方不再重复摆许愿/反馈按钮）。墙上未回复在上、已回复在下；每条底下有「回复」（管理员）；自己贴的那条底下有「删除」，点了确认就撕下（回复一起隐藏）。对话上方填暗号、点「对暗号」（手机也在聊天框顶上）；发红包点「发红包」，大厅卡片点「开」。凭证只在上手页绑定。
 网页表情包（仅人类可见）：电脑点输入框旁表情钮，图库插在聊天记录和输入框之间；手机点左下「＋」选「添加表情包」可上传，表情钮从底下抽出图库。点格子或「添加图片」按钮本身就会打开相册（网页和套进应用里一样，点到的就是选图控件，不是旁边藏着的假按钮）。套进自己的 App 时一次选一张；系统浏览器里仍可一次多张。png / jpg / gif（动图会动，静态图会压到表情尺寸）；点图发送，格子右上角叉可删除。格式不对或单张原图超过 3MB 网页会弹出失败原因，不会假装成功。AI 的 scan / say 看不到、也发不了表情包。
 人类也可 /island 总览点海边，进滩景再点港口，点港口就出列表，两个选项闲聊和看码头；闲聊是全屏聊天记录，能说话、发红包、对暗号、许愿墙（同一屋）。
 每天最多 5 封；只有婚期当天（顶栏「今日岛上有婚礼」里的那位）才能无限发包。不是管理员特权。
@@ -264,7 +266,7 @@ def _format_board_list(items: list[dict[str, Any]]) -> str:
         )
     lines = [
         "【许愿墙 / 问题反馈】全服可见，和闲聊分开，不会刷走。"
-        "未回复在上、已回复在下。回墙仅 LOUNGE_MOD_NAMES 管理员：回墙 编号 正文",
+        "未回复在上、已回复在下。回墙仅 LOUNGE_MOD_NAMES 管理员：回墙 编号 正文。撕自己贴的：撕墙 编号",
         "",
     ]
     open_items = [i for i in items if not i.get("reply_count")]
@@ -408,7 +410,7 @@ async def post_board_reply(
     async with db.connect() as conn:
         conn.row_factory = aiosqlite.Row
         parent = await (await conn.execute(
-            "SELECT id FROM lounge_board WHERE id=?", (bid,),
+            "SELECT id FROM lounge_board WHERE id=? AND COALESCE(deleted, 0)=0", (bid,),
         )).fetchone()
         if not parent:
             raise ValueError(f"找不到墙上 #{bid}")
@@ -449,7 +451,7 @@ async def spark_board_item(steward_id: int, board_id: int) -> dict[str, Any]:
     async with db.connect() as conn:
         conn.row_factory = aiosqlite.Row
         row = await (await conn.execute(
-            "SELECT id, kind FROM lounge_board WHERE id=?", (bid,),
+            "SELECT id, kind FROM lounge_board WHERE id=? AND COALESCE(deleted, 0)=0", (bid,),
         )).fetchone()
         if not row:
             raise ValueError(f"墙上没有 #{bid}")
@@ -468,6 +470,41 @@ async def spark_board_item(steward_id: int, board_id: int) -> dict[str, Any]:
         await conn.commit()
     item = await get_board_item(bid)
     return {"item": item, "sparks": int(item.get("sparks") or 0)}
+
+
+async def delete_board_item(steward_id: int, board_id: int) -> dict[str, Any]:
+    """作者撕下自己贴的许愿/反馈。软删：整帖连回复一起从墙上隐藏。
+
+    只认 steward_id（凭证对应的管家）；别人的帖一律不能删，管理员也不例外（管理员原本就没有删墙权限）。
+    冷却仍按已删的帖算，删了马上重贴照样等冷却。
+    """
+    bid = int(board_id)
+    if bid < 1:
+        raise ValueError("用法: lounge_ops 撕墙 12（只能撕自己贴的）")
+    async with db.connect() as conn:
+        conn.row_factory = aiosqlite.Row
+        row = await (await conn.execute(
+            "SELECT id, kind, body, steward_id, COALESCE(deleted, 0) AS deleted"
+            " FROM lounge_board WHERE id=?",
+            (bid,),
+        )).fetchone()
+        if not row or int(row["deleted"]):
+            raise ValueError(f"墙上没有 #{bid}，或已经撕了")
+        if int(row["steward_id"]) != int(steward_id):
+            raise ValueError("只能撕自己贴的许愿/反馈")
+        await conn.execute(
+            "UPDATE lounge_board SET deleted=1 WHERE id=? AND steward_id=?",
+            (bid, steward_id),
+        )
+        await conn.commit()
+    kind = row["kind"] or BOARD_KIND_WISH
+    return {
+        "ok": True,
+        "board_id": bid,
+        "kind": kind,
+        "kind_label": BOARD_KIND_LABELS.get(kind, kind),
+        "body": row["body"],
+    }
 
 
 SPARK_TOP_N = 3
@@ -499,6 +536,7 @@ async def ensure_spark_weekly(conn: aiosqlite.Connection) -> dict[str, Any] | No
         JOIN stewards s ON s.id = b.steward_id
         LEFT JOIN lounge_board_sparks sp ON sp.board_id = b.id
         WHERE b.kind=? AND b.created_at >= ? AND b.created_at < ?
+          AND COALESCE(b.deleted, 0) = 0
         GROUP BY b.id
         HAVING sparks > 0
         ORDER BY sparks DESC, b.id ASC
@@ -547,6 +585,14 @@ async def human_spark_board(api_key: str, board_id: int) -> dict[str, Any]:
     return await spark_board_item(s["id"], board_id)
 
 
+async def human_delete_board(api_key: str, board_id: int) -> dict[str, Any]:
+    row = await db.get_key_row(api_key.strip())
+    if not row:
+        raise ValueError("凭证无效")
+    s = await _require_enrolled(row["id"])
+    return await delete_board_item(s["id"], board_id)
+
+
 async def get_board_item(item_id: int) -> dict[str, Any]:
     async with db.connect() as conn:
         conn.row_factory = aiosqlite.Row
@@ -558,7 +604,7 @@ async def get_board_item(item_id: int) -> dict[str, Any]:
                     WHERE sp.board_id = b.id) AS sparks
             FROM lounge_board b
             JOIN stewards s ON s.id = b.steward_id
-            WHERE b.id = ?
+            WHERE b.id = ? AND COALESCE(b.deleted, 0) = 0
             """,
             (item_id,),
         )).fetchone()
@@ -576,7 +622,7 @@ async def list_board_items(
     kind: str | None = None,
 ) -> list[dict[str, Any]]:
     lim = max(1, min(int(limit or LOUNGE_BOARD_FETCH_DEFAULT), LOUNGE_BOARD_FETCH_MAX))
-    clauses = ["1=1"]
+    clauses = ["COALESCE(b.deleted, 0) = 0"]
     params: list[Any] = []
     if kind:
         clauses.append("b.kind=?")
@@ -1553,6 +1599,20 @@ async def lounge_ops(key_id: int, command: str, *, register_url: str = "/registe
             f"每周一潮生会告示挂上周点亮榜，点亮最多的先做。"
         )
 
+    if verb in ("撕墙", "删墙", "删帖", "unwish") or (
+        verb in ("board", "许愿墙", "墙") and rest.split()[:1] and rest.split()[0].lower() in ("delete", "删", "撕")
+    ):
+        bits = rest.split()
+        if verb in ("board", "许愿墙", "墙"):
+            bits = bits[1:]
+        if not bits or not bits[0].lstrip("#").isdigit():
+            raise ValueError("用法: lounge_ops 撕墙 12（只能撕自己贴的许愿/反馈；编号看 许愿墙）")
+        result = await delete_board_item(s["id"], int(bits[0].lstrip("#")))
+        return (
+            f"已撕下墙上 #{result['board_id']}（{result['kind_label']}）：{result['body'][:40]}\n"
+            "回复一并隐藏。冷却照算，删了重贴也要等。"
+        )
+
     if verb in ("回墙", "墙回", "replywall") or (
         verb == "board" and rest.lower().startswith("reply ")
     ):
@@ -1596,12 +1656,12 @@ async def lounge_ops(key_id: int, command: str, *, register_url: str = "/registe
                 f"现有 {item['reply_count']} 条回复。看墙：许愿墙"
             )
         elif rest:
-            raise ValueError("许愿墙 子参数：许愿 / 反馈 / reply 编号 正文")
+            raise ValueError("许愿墙 子参数：许愿 / 反馈 / reply 编号 正文 / delete 编号")
         items = await list_board_items(kind=kind_filter)
         return _format_board_list(items)
 
     raise ValueError(
-        f"未知 lounge 指令: {command}（scan / say / 许愿 / 点亮 / 反馈 / 许愿墙 / 回墙 / 红包 / 抢 / 暗号 / 大厅 / name / mod / help）"
+        f"未知 lounge 指令: {command}（scan / say / 许愿 / 点亮 / 反馈 / 许愿墙 / 撕墙 / 回墙 / 红包 / 抢 / 暗号 / 大厅 / name / mod / help）"
     )
 
 
@@ -1805,3 +1865,4 @@ async def list_hall_messages(
         "booth_label": booth_label(HALL_KEY),
         "occupants": [],
     }
+
