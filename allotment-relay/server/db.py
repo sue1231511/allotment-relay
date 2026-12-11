@@ -2118,6 +2118,8 @@ async def init_db() -> None:
             "ALTER TABLE api_keys ADD COLUMN pending_invite_code TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE api_keys ADD COLUMN register_device_id TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE api_keys ADD COLUMN register_ip_hash TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE api_keys ADD COLUMN recovery_hash TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE api_keys ADD COLUMN recovery_set_at INTEGER NOT NULL DEFAULT 0",
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_stewards_invite_code
             ON stewards(invite_code) WHERE invite_code != ''
