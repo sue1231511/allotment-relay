@@ -440,6 +440,10 @@ async def steward_ops(
         from . import invite as invite_mod
         return await invite_mod.invite_ops(key_id, command.strip())
 
+    if verb in ("找回密码", "recovery", "recovery_password"):
+        from . import recovery
+        return await recovery.steward_ops_text(key_id, rest)
+
     if verb in ("gifts", "收礼", "收到的礼", "收礼记录"):
         return await game.tote_ops(key_id, command.strip())
 
