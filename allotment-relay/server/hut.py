@@ -3005,6 +3005,7 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
         for r in fridge_rows:
             label = kitchen._fridge_label(r["dish_key"], r["stars"])
             q = int(r["quantity"] or 0)
+            info = fr_expiry.get(kitchen._fridge_satchel_item(r["dish_key"], int(r["stars"])))  # noqa: SLF001
             cab_items.append(_sku(
                 sid=f"fridge-take-{r['dish_key']}-{r['stars']}",
                 kind="take",
