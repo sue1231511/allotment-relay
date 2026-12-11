@@ -3156,18 +3156,6 @@ async def create_api_key(
     return api_key
 
 
-async def recover_api_key(email: str) -> str | None:
-    email = email.strip().lower()
-    async with connect() as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            "SELECT api_key FROM api_keys WHERE email = ? ORDER BY id DESC LIMIT 1",
-            (email,),
-        )
-        row = await cur.fetchone()
-        return row["api_key"] if row else None
-
-
 _API_KEY_RE = re.compile(rf"{re.escape(KEY_PREFIX)}[A-Za-z0-9_-]+")
 
 
