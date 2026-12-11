@@ -2906,7 +2906,11 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
         used = 0
         from .catalog import stacks_needed
         tier = int(s.get("satchel_stack_extra") or 0)
-        for item, qty in rows:
+        from . import item_traits as traits_mod
+        cab_expiry = await traits_mod.storage_expiry(conn, s["id"], "cabinet")
+        for item, qty in sorted(
+            rows, key=lambda r: (cab_expiry[r[0]]["first_at"] if r[0] in cab_expiry else 1 << 62),
+        ):
             used += stacks_needed(qty, item_stack_cap(item, stack_tier=tier))
             info = cab_expiry.get(item)
             cab_items.append(_sku(
