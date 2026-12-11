@@ -1850,6 +1850,14 @@ async def hut_ops(key_id: int, command: str) -> str:
         dumped = 0
         compost_dumped = 0
         async with db.connect() as conn:
+            if key in ("cabinet", "fridge") and await _has_named_fitting(
+                conn, s["id"], key, except_slot=slot,
+            ):
+                name = "潮柜" if key == "cabinet" else "冰箱"
+                raise ValueError(
+                    f"已经装了一台{name}，再装一台不会多一格，只占一个软装槽。"
+                    f"多的那台留在行囊，要卖先 hut_ops 卖掉 列清单再挑。"
+                )
             if not await db.take_item(conn, s["id"], fit_item, 1):
                 if meta.get("craft_only"):
                     raise ValueError(
