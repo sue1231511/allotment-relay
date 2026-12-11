@@ -278,6 +278,7 @@ async def fridge_status_text(s: dict[str, Any]) -> str:
         installed = await _has_fridge(conn, s["id"])
         spoiled = await traits_mod.purge_storage(conn, s["id"], "fridge") if installed else []
         await conn.commit()
+        expiry = await traits_mod.storage_expiry(conn, s["id"], "fridge") if installed else {}
         conn.row_factory = aiosqlite.Row
         rows = await (await conn.execute(
             """
@@ -299,11 +300,18 @@ async def fridge_status_text(s: dict[str, Any]) -> str:
         )
     used = sum(stacks_needed(int(r["quantity"] or 0), stack_cap) for r in rows)
     lines = [f"{spoil_line}冰箱 {used}/{config.FRIDGE_SLOTS} 格（每组最多 {stack_cap}，同种可多组）:"]
+    soon = 0
     for r in rows:
         q = int(r["quantity"] or 0)
+        info = expiry.get(_fridge_satchel_item(r["dish_key"], int(r["stars"])))
+        if traits_mod.expiry_level(info):
+            soon += 1
         lines.append(
             f"  {_fridge_label(r['dish_key'], r['stars'])} {format_stack_qty(q, stack_cap)}"
+            f" · {traits_mod.expiry_text(info, q)}"
         )
+    if soon:
+        lines.append(f"⚠ {soon} 样一天内过期，先吃先卖：hut_ops 冰柜 快过期")
     lines.append("取：hut_ops 冰柜 取 菜名 · kitchen_ops take 菜名")
     return "\n".join(lines)
 
