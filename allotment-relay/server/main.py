@@ -602,6 +602,41 @@ async def recover_key(request: Request, body: KeyRequest):
     return {"api_key": api_key, "mcp_url": f"{base}/mcp/?api_key={api_key}"}
 
 
+async def _recovery_key_row(request: Request, body_key: str = "") -> dict:
+    from .v1.auth import extract_api_key, key_row
+    from .v1.errors import ApiError
+    try:
+        return await key_row(extract_api_key(request, body_key))
+    except ApiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+
+
+@app.get("/api/keys/recovery-password")
+async def recovery_password_status(request: Request):
+    """凭证放 Authorization: Bearer 或 X-API-Key。只回答设没设过。"""
+    from . import recovery
+    row = await _recovery_key_row(request)
+    return {"ok": True, "set": await recovery.has_recovery_password(int(row["id"]))}
+
+
+@app.post("/api/keys/recovery-password")
+async def recovery_password_set(request: Request, body: RecoveryPasswordRequest):
+    """凭证即身份：带当前凭证就能设置或改找回密码，不要旧密码。改了旧的立刻作废。"""
+    from . import recovery
+    row = await _recovery_key_row(request, body.api_key)
+    key_id = int(row["id"])
+    had = await recovery.has_recovery_password(key_id)
+    try:
+        await recovery.set_recovery_password(key_id, body.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "ok": True,
+        "set": True,
+        "text": "找回密码已改好，旧的已作废。" if had else "找回密码已设好。",
+    }
+
+
 @app.get("/api/public/stats")
 async def public_stats():
     return await db.public_stats()
