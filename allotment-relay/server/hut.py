@@ -999,6 +999,91 @@ async def cabinet_expand(s: dict[str, Any], n: int = 1) -> str:
     )
 
 
+async def storage_buy_block(conn: aiosqlite.Connection, steward_id: int, key: str) -> str | None:
+    """已经有潮柜/冰箱（装着或行囊里）时再买一台：格子不叠加，挡下并说清原因；可以买返回 None。
+
+    潮柜格子跟人走（基础 + 扩格），冰箱固定格数；多一台都不会多一格，只占一个软装槽。"""
+    bare = _fitting_bare(key)
+    if bare not in ("cabinet", "fridge"):
+        return None
+    installed = [
+        slot for slot, k in (await _fittings(conn, steward_id)).items() if _fitting_bare(k) == bare
+    ]
+    row = await (await conn.execute(
+        "SELECT quantity FROM satchel WHERE steward_id=? AND item=?", (steward_id, f"fit_{bare}"),
+    )).fetchone()
+    in_bag = int(row[0]) if row else 0
+    if not installed and in_bag <= 0:
+        return None
+    where = f"已经装在 {'、'.join(sorted(installed))}" if installed else f"行囊里已经有 {in_bag} 台（hut_ops install soft_N {bare} 装上）"
+    if bare == "cabinet":
+        cap = cabinet_capacity(await _cabinet_extra(conn, steward_id))
+        if cap >= config.CABINET_SLOTS_MAX:
+            head = f"潮柜格子已到上限（{cap}/{config.CABINET_SLOTS_MAX} 格），买了不会叠加。"
+            tail = ""
+        else:
+            head = f"潮柜格子跟人走、不按台数算，再买一台不会叠加（现在 {cap}/{config.CABINET_SLOTS_MAX} 格）。"
+            tail = f"要加格用 hut_ops 潮柜 扩（{config.CABINET_SLOT_COST}票/格，顶 {config.CABINET_SLOTS_MAX}）。"
+        name = "潮柜"
+    else:
+        head = f"冰箱格子已到上限（固定 {config.FRIDGE_SLOTS} 格），买了不会叠加。"
+        tail = "冰箱旧了用 hut_ops 修冰箱。"
+        name = "冰箱"
+    return f"这次没买、没扣票：{head}你的{name}{where}。{tail}".rstrip()
+
+
+EXPIRING_VERBS = ("快过期", "快坏", "临期", "过期", "到期", "expiring", "soon")
+
+
+async def expiring_status(s: dict[str, Any]) -> str:
+    """潮柜 + 冰箱里一天内会坏的货，按先坏的排。只读：已经坏的照旧在开柜时丢掉。"""
+    from . import item_traits as traits_mod
+    from . import kitchen
+
+    async with db.connect() as conn:
+        has_cab = await has_cabinet(conn, s["id"])
+        has_fr = await has_fridge(conn, s["id"])
+        spoiled: list[str] = []
+        if has_cab:
+            spoiled += await traits_mod.purge_storage(conn, s["id"], "cabinet")
+        if has_fr:
+            spoiled += await traits_mod.purge_storage(conn, s["id"], "fridge")
+        await conn.commit()
+        found: list[tuple[int, str]] = []
+        if has_cab:
+            info_map = await traits_mod.storage_expiry(conn, s["id"], "cabinet")
+            for item, qty in await _cabinet_rows(conn, s["id"]):
+                info = info_map.get(item)
+                if traits_mod.expiry_level(info):
+                    found.append((int(info["first_at"]), (
+                        f"  潮柜 {item_label(item)}（{item}）x{qty} · {traits_mod.expiry_text(info, qty)}"
+                    )))
+        if has_fr:
+            info_map = await traits_mod.storage_expiry(conn, s["id"], "fridge")
+            rows = await (await conn.execute(
+                "SELECT dish_key, stars, SUM(quantity) FROM meal_storage "
+                "WHERE steward_id=? AND quantity>0 GROUP BY dish_key, stars",
+                (s["id"],),
+            )).fetchall()
+            for dish_key, stars, qty in rows:
+                info = info_map.get(kitchen._fridge_satchel_item(dish_key, int(stars)))  # noqa: SLF001
+                if traits_mod.expiry_level(info):
+                    found.append((int(info["first_at"]), (
+                        f"  冰箱 {kitchen._fridge_label(dish_key, int(stars))} x{int(qty)}"  # noqa: SLF001
+                        f" · {traits_mod.expiry_text(info, int(qty))}"
+                    )))
+    head = ("变质丢弃：" + "；".join(spoiled) + "\n") if spoiled else ""
+    if not has_cab and not has_fr:
+        return head + "还没装潮柜或冰箱。hut_ops buy cabinet（生鲜）/ buy fridge（熟菜）→ install soft_N 键名"
+    if not found:
+        return head + "柜子和冰箱里没有一天内会坏的货。全部明细：hut_ops 冰柜"
+    found.sort(key=lambda x: x[0])
+    lines = [f"{head}一天内过期 {len(found)} 样（先坏的在前）:"]
+    lines += [line for _, line in found]
+    lines.append("取出来吃/卖：hut_ops 冰柜 取 物品 [数量]。存取不会重新计时。")
+    return "\n".join(lines)
+
+
 async def cabinet_command(s: dict[str, Any], rest: list[str]) -> str:
     verb = rest[0].lower() if rest else "status"
     if verb in ("status", "list", "看", "柜子", "潮柜", "冰柜", "冰箱"):
