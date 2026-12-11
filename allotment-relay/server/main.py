@@ -971,6 +971,21 @@ async def lounge_board_spark(body: LoungeBoardSparkRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class LoungeBoardDeleteRequest(BaseModel):
+    api_key: str
+    board_id: int
+
+
+@app.post("/api/lounge/board/delete")
+async def lounge_board_delete(body: LoungeBoardDeleteRequest):
+    """作者撕下自己贴的许愿/反馈（按凭证对应的管家校验，别人的删不了）。"""
+    from . import lounge
+    try:
+        return await lounge.human_delete_board(body.api_key.strip(), body.board_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/lounge/name")
 async def lounge_set_name(body: LoungeNameRequest):
     from . import lounge
