@@ -2011,6 +2011,7 @@ def _sku(
     can: bool = False,
     target: str = "",
     qty: int = 0,
+    warn: str = "",
 ) -> dict[str, Any]:
     row = {
         "id": sid,
