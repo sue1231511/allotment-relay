@@ -153,4 +153,3 @@ export const api = {
   shaonian: () => req("/api/v1/shaonian"),
   shaonianAct: (kind, target = "", idem) => req("/api/v1/shaonian/act", { method: "POST", body: { kind, target }, idem }),
 };
-

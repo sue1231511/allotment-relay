@@ -590,4 +590,3 @@ def yield_mult(plot: dict[str, Any]) -> float:
     base = float(meta.get("yield_penalty") or 0.85)
     lv = int(plot.get("pest_level") or 1)
     return max(0.35, base - 0.05 * (lv - 1))
-

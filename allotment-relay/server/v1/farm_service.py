@@ -489,4 +489,3 @@ async def repair_event(api_key: str, key_id: int, incident_id: int, payment: str
     result.update(await event_snapshot(s["id"]))
     result["event"] = {"title": "田间事件", "narrative": views_human(narrative), "kind": "farm"}
     return result
-

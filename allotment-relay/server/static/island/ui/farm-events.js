@@ -157,4 +157,3 @@ export function openFarmEvents(wrap, onSnapshot) {
   }
   refresh();
 }
-
