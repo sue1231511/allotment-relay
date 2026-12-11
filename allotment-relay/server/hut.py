@@ -2940,6 +2940,18 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
                 target=item_label(item),
                 qty=n,
             ))
+        if cap >= config.CABINET_SLOTS_MAX:
+            cab_items.append(_sku(
+                sid="cab-cap",
+                kind="look",
+                name="潮柜格子到顶了",
+                emoji="🗄️",
+                note=f"{used}/{cap} 格。格子已到上限，再买潮柜不会叠加。",
+                detail="格子跟人走、不按台数算。满了先取出来吃、卖。",
+                price="看",
+                can=True,
+                target="status",
+            ))
         if cap < config.CABINET_SLOTS_MAX:
             cab_items.append(_sku(
                 sid="expand",
