@@ -13,6 +13,7 @@ document.getElementById("key-form").addEventListener("submit", async (e) => {
         email,
         invite_code: inviteCode,
         device_id: getOrCreateDeviceId(),
+        recovery_password: recoveryPassword,
       }),
     });
     const text = await res.text();
