@@ -2739,6 +2739,8 @@ async def init_db() -> None:
             "ALTER TABLE stewards ADD COLUMN jingshan_hazard_json TEXT",
             "ALTER TABLE stewards ADD COLUMN star_hazard TEXT",
             "ALTER TABLE stewards ADD COLUMN star_hazard_json TEXT",
+            # 许愿墙作者自删：软删，回复跟着整帖隐藏；冷却仍算已删的帖，删了重贴不能绕冷却
+            "ALTER TABLE lounge_board ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
         ):
             try:
                 await db.execute(ddl)

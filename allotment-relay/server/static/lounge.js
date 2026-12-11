@@ -274,8 +274,15 @@ function renderMessages(messages) {
   upsertMessages(messages);
 }
 
+function isMyBoardItem(item) {
+  // 作者判断按管家名（凭证对应的管家）：MCP 贴的和网页贴的都算自己的；真正校验在服务端
+  const me = myProfile?.steward_name;
+  return Boolean(me) && item.steward_name === me;
+}
+
 function boardItemHtml(item) {
   const mine = isMine(item);
+  const canDelete = isMyBoardItem(item);
   const kindClass = item.kind === 'feedback' ? 'feedback' : 'wish';
   const replies = Array.isArray(item.replies) ? item.replies : [];
   const replyHtml = replies.map((r) => {
@@ -307,6 +314,10 @@ function boardItemHtml(item) {
       <div class="lounge-board-replies" data-board-replies="${item.id}">
         ${replyHtml || ''}
       </div>
+      ${canDelete ? `
+      <div class="lounge-board-reply-actions">
+        <button type="button" class="lounge-board-reply-btn lounge-board-delete-btn" data-board-delete="${item.id}">删除</button>
+      </div>` : ''}
       ${myProfile?.is_mod ? `
       <div class="lounge-board-reply-actions">
         <button type="button" class="lounge-board-reply-btn" data-board-reply="${item.id}">回复</button>
@@ -354,7 +365,7 @@ function boardItemsSignature(items) {
     const replies = Array.isArray(item.replies) ? item.replies : [];
     const replySig = replies.map((r) => `${r.id}:${r.body || ''}`).join(',');
     return `${item.id}:${item.kind}:${item.body || ''}:${item.reply_count || 0}:${replySig}`;
-  }).join('|');
+  }).join('|') + `#${myProfile?.steward_name || ''}`;
 }
 
 function isBoardSheetOpen() {
@@ -562,6 +573,42 @@ async function postBoardSpark(apiKey, boardId) {
   return data;
 }
 
+async function postBoardDelete(apiKey, boardId) {
+  const res = await fetch('/api/lounge/board/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      api_key: apiKey.trim(),
+      board_id: Number(boardId),
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || '删除失败');
+  return data;
+}
+
+async function deleteBoardItem(btn) {
+  const boardId = btn.dataset.boardDelete;
+  if (!boardId || btn.disabled) return;
+  const apiKey = loadSavedKey();
+  if (!apiKey.startsWith('ar_sk_')) {
+    toast('请先在上手页贴凭证再删除');
+    return;
+  }
+  if (!window.confirm(`撕下墙上 #${boardId}？回复会一起隐藏，删了不能恢复。`)) return;
+  btn.disabled = true;
+  try {
+    await postBoardDelete(apiKey, boardId);
+    boardPendingItems = null;
+    boardScrollQuietUntil = 0;
+    await refreshBoard({ quiet: true, preserveScroll: true, force: true });
+    toast(`已撕下 #${boardId}`);
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message);
+  }
+}
+
 async function sparkBoardWish(btn) {
   const boardId = btn.dataset.boardSpark;
   if (!boardId || btn.disabled) return;
@@ -650,6 +697,11 @@ function bindBoardReplyUi(root) {
     if (btn._bound) return;
     btn._bound = true;
     btn.addEventListener('click', () => sparkBoardWish(btn));
+  });
+  scope.querySelectorAll('[data-board-delete]').forEach((btn) => {
+    if (btn._bound) return;
+    btn._bound = true;
+    btn.addEventListener('click', () => deleteBoardItem(btn));
   });
   scope.querySelectorAll('[data-board-reply-cancel]').forEach((btn) => {
     if (btn._bound) return;

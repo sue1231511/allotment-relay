@@ -38,6 +38,11 @@ class FarmPestTreatBody(BaseModel):
     api_key: str = ""
 
 
+class FarmPestTreatAllBody(BaseModel):
+    action: str = Field(min_length=1, description="一键治虫：施药|手工|补网|通风|填土|围起来")
+    api_key: str = ""
+
+
 class ShoreBody(BaseModel):
     mode: str = "net"
     api_key: str = ""
@@ -291,6 +296,22 @@ async def treat_farm_pest(body: FarmPestTreatBody, request: Request) -> Any:
             return _cached_response(cached)
         row, _ = await require_enrolled(key)
         data = await farm_service.pest_treat(key, row["id"], body.slot, body.action)
+        await idempotency.store(sid, route, _idem_key(request), 200, data)
+        return data
+    except ApiError as exc:
+        return _error(exc)
+
+
+@router.post("/farm/pests/treat-all")
+async def treat_all_farm_pests(body: FarmPestTreatAllBody, request: Request) -> Any:
+    key = extract_api_key(request, body.api_key)
+    route = f"/farm/pests/treat-all/{body.action}"
+    try:
+        sid, cached = await _write_guard(request, key, route)
+        if cached:
+            return _cached_response(cached)
+        row, _ = await require_enrolled(key)
+        data = await farm_service.pest_treat_all(key, row["id"], body.action)
         await idempotency.store(sid, route, _idem_key(request), 200, data)
         return data
     except ApiError as exc:
