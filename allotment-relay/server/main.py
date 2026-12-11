@@ -572,6 +572,10 @@ async def generate_key(request: Request, body: KeyRequest):
         ) from exc
     base = public_base_url(request).rstrip("/")
     row = await db.get_key_row(api_key)
+    recovery_set = False
+    if row and (body.recovery_password or "").strip():
+        await recovery.set_recovery_password(int(row["id"]), body.recovery_password)
+        recovery_set = True
     pending = ""
     if row:
         pending = str(row.get("pending_invite_code") or "")
