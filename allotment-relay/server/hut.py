@@ -2012,7 +2012,7 @@ def _sku(
     target: str = "",
     qty: int = 0,
 ) -> dict[str, Any]:
-    return {
+    row = {
         "id": sid,
         "kind": kind,
         "name": name,
