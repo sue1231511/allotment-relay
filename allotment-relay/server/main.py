@@ -122,6 +122,7 @@ class KeyRequest(BaseModel):
     email: str
     invite_code: str = ""
     device_id: str = ""
+    recovery_password: str = ""
 
     @field_validator("email")
     @classmethod
