@@ -593,8 +593,15 @@ async def generate_key(request: Request, body: KeyRequest):
 
 
 @app.post("/api/keys/recover")
-async def recover_key(request: Request, body: KeyRequest):
-    api_key = await db.recover_api_key(body.email)
+async def recover_key(request: Request, body: RecoverRequest):
+    """邮箱 + 找回密码都对才返回凭证。失败一律同一句话；按 IP、按邮箱限流。"""
+    from . import invite as invite_mod
+    from . import recovery
+    ip, _ = invite_mod.client_ip_and_hops(request)
+    email = (body.email or "").strip().lower()
+    if recovery.is_limited(ip, email):
+        raise HTTPException(status_code=429, detail=recovery.RATE_LIMIT_MSG)
+    api_key = await recovery.recover_with_password(email, body.password)
     if not api_key:
         recovery.note_failure(ip, email)
         raise HTTPException(status_code=400, detail=recovery.RECOVER_FAIL_MSG)
