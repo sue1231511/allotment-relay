@@ -297,6 +297,22 @@ async def treat_farm_pest(body: FarmPestTreatBody, request: Request) -> Any:
         return _error(exc)
 
 
+@router.post("/farm/pests/treat-all")
+async def treat_all_farm_pests(body: FarmPestTreatAllBody, request: Request) -> Any:
+    key = extract_api_key(request, body.api_key)
+    route = f"/farm/pests/treat-all/{body.action}"
+    try:
+        sid, cached = await _write_guard(request, key, route)
+        if cached:
+            return _cached_response(cached)
+        row, _ = await require_enrolled(key)
+        data = await farm_service.pest_treat_all(key, row["id"], body.action)
+        await idempotency.store(sid, route, _idem_key(request), 200, data)
+        return data
+    except ApiError as exc:
+        return _error(exc)
+
+
 @router.post("/farm/events/repair")
 async def repair_farm_event(body: FarmRepairBody, request: Request) -> Any:
     key = extract_api_key(request, body.api_key)
