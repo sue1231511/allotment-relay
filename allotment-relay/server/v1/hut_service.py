@@ -156,6 +156,13 @@ async def _buy_install(key_id: int, key: str) -> str:
     async with db.connect() as conn:
         fittings = await hut._fittings(conn, s["id"])
         stock = await db.get_satchel(s["id"])
+        cap_note = (
+            await hut.storage_buy_block(conn, s["id"], key)
+            if key in ("cabinet", "fridge") and _already_in(fittings, key) else None
+        )
+    if cap_note:
+        # 潮柜/冰箱再买一台不叠格子：挡下，不扣票
+        raise ApiError("BAD_REQUEST", cap_note)
     if _already_in(fittings, key):
         raise ApiError("BAD_REQUEST", "已经装上了。")
     bits: list[str] = []
