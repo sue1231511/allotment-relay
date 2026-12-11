@@ -220,6 +220,141 @@ async def handle(
     )
 
 
+# 一键治虫：只收「治」的动作，复用 handle() 逐块处置，消耗与单条完全一致。
+# 拔除（作物没了）和不管（不是治）不进一键，仍走单条。
+BATCH_ACTIONS: dict[str, tuple[str, ...]] = {
+    "施药": ("施药", "药", "drug", "spray"),
+    "手工": ("手工", "hand", "捉", "捉虫"),
+    "补网": ("补网", "补", "patch", "net"),
+    "通风": ("通风", "vent"),
+    "填土": ("填土", "fill", "填", "填坑"),
+    "围起来": ("围起来", "围", "fence", "拦"),
+}
+BATCH_USAGE = (
+    "一键治虫：虫害 全部 施药|手工（普通虫害和温室漏风）"
+    " · 虫害 全部 补网|通风（温室漏风）· 虫害 全部 填土|围起来（地陷）。"
+    "按块逐个处置，每块照单条扣票/扣料；不够了处理到哪算哪。拔除、不管只能单块：虫害 1 拔除"
+)
+
+
+def normalize_batch_action(raw: str) -> str | None:
+    text = (raw or "").strip().lower()
+    for canon, aliases in BATCH_ACTIONS.items():
+        if text in aliases:
+            return canon
+    return None
+
+
+def batch_applies(pest_key: str, action: str) -> bool:
+    """这个一键动作对这种虫害有没有用（和 handle() 的分支一致）。"""
+    if pest_key == "sinkhole":
+        return action in ("填土", "围起来")
+    if pest_key == "gh_leak":
+        return action in ("施药", "手工", "补网", "通风")
+    return action in ("施药", "手工")
+
+
+def _in_scope(plot: dict[str, Any], scope: str | None) -> bool:
+    if scope == "orchard":
+        return bool(int(plot.get("orchard") or 0))
+    if scope == "greenhouse":
+        return bool(int(plot.get("greenhouse") or 0))
+    return True
+
+
+async def handle_all(
+    conn,
+    steward: dict[str, Any],
+    action: str,
+    *,
+    scope: str | None = None,
+) -> dict[str, Any]:
+    """一键治虫：对该玩家所有适用的虫害地块逐块调用 handle()。
+
+    scope: None=份地+果园+温室全部；"orchard"=只果园；"greenhouse"=只温室。
+    每块单独扣票/扣料（就是单条 handle 的那一套），资源不够时 handle 抛错，
+    这里就停下，已处理的照算，返回没处理的地块。
+    """
+    act = normalize_batch_action(action)
+    if not act:
+        raise ValueError(BATCH_USAGE)
+    import aiosqlite
+
+    conn.row_factory = aiosqlite.Row
+    sid = steward["id"]
+    rows = [r for r in await list_pests(conn, sid) if _in_scope(r, scope)]
+    targets = [r for r in rows if batch_applies(r.get("pest_key") or "", act)]
+    skipped = [r for r in rows if not batch_applies(r.get("pest_key") or "", act)]
+    cur = await conn.execute("SELECT tickets FROM stewards WHERE id=?", (sid,))
+    tickets_before = int((await cur.fetchone())[0] or 0)
+    done: list[str] = []
+    stopped = ""
+    pending: list[dict[str, Any]] = []
+    for idx, brief in enumerate(targets):
+        cur = await conn.execute("SELECT * FROM parcels WHERE id=?", (brief["id"],))
+        row = await cur.fetchone()
+        if row is None:
+            continue
+        plot = dict(row)
+        if not plot.get("pest_key"):
+            continue
+        try:
+            done.append(await handle(conn, steward, plot, act))
+        except ValueError as exc:
+            stopped = str(exc)
+            pending = targets[idx:]
+            break
+    cur = await conn.execute("SELECT tickets FROM stewards WHERE id=?", (sid,))
+    tickets_after = int((await cur.fetchone())[0] or 0)
+    left = [r for r in await list_pests(conn, sid) if _in_scope(r, scope)]
+    return {
+        "action": act,
+        "results": done,
+        "treated": len(done),
+        "stopped": stopped,
+        "pending": [slot_ref(r) for r in pending],
+        "skipped": [f"{slot_ref(r)}{pest_suffix(r)}" for r in skipped],
+        "remaining": [f"{slot_ref(r)}{pest_suffix(r)}" for r in left],
+        "tickets_spent": max(0, tickets_before - tickets_after),
+        "tickets_left": tickets_after,
+        "had_pests": bool(rows),
+    }
+
+
+def format_batch(result: dict[str, Any]) -> str:
+    act = result["action"]
+    if not result.get("had_pests"):
+        return "没有虫害，不用治。"
+    if not result["results"] and not result["stopped"]:
+        lines = [f"没有能「{act}」的虫害。"]
+        if result["skipped"]:
+            lines.append("现有：" + "、".join(result["skipped"]))
+        lines.append(BATCH_USAGE)
+        return "\n".join(lines)
+    spent = int(result.get("tickets_spent") or 0)
+    head = f"一键{act}：处置了 {result['treated']} 块"
+    if spent:
+        head += f"（共 -{spent} 票，剩 {result['tickets_left']} 票）"
+    lines = [head]
+    lines.extend(f"  {msg}" for msg in result["results"])
+    if result["stopped"]:
+        lines.append(f"⚠ 停在这里：{result['stopped']}")
+        if result["pending"]:
+            lines.append(
+                f"还有 {len(result['pending'])} 块没处理：" + "、".join(result["pending"])
+                + "（补够再 虫害 全部 " + act + "）"
+            )
+    if result["skipped"]:
+        lines.append(
+            f"跳过 {len(result['skipped'])} 块（这招不对路）：" + "、".join(result["skipped"])
+        )
+    if result["remaining"]:
+        lines.append("还剩虫害：" + "、".join(result["remaining"]))
+    else:
+        lines.append("虫害清完了。")
+    return "\n".join(lines)
+
+
 async def _handle_sinkhole(conn, steward: dict[str, Any], plot: dict[str, Any], act: str, label: str) -> str:
     sid = steward["id"]
     fenced = int(plot.get("pest_level") or 1) >= 3
@@ -372,6 +507,61 @@ def ui_actions(
     ]
 
 
+def batch_ui_actions(
+    rows: list[dict[str, Any]],
+    *,
+    tickets: int,
+    stock: dict[str, int],
+) -> list[dict[str, Any]]:
+    """Human /island 一键治虫按钮；和 handle_all() 一致，只列有地块可处置的动作。"""
+    plots = [dict(r) for r in rows]
+    if len(plots) < 2:
+        return []
+
+    def count(action: str) -> int:
+        return sum(1 for p in plots if batch_applies(p.get("pest_key") or "", action))
+
+    out: list[dict[str, Any]] = []
+    n = count("施药")
+    if n:
+        afford = min(n, tickets // DRUG_TICKETS)
+        hint = f"{n} 块 · 每块 {DRUG_TICKETS} 票，共 {n * DRUG_TICKETS} 票"
+        if afford < n:
+            hint += f"；票只够 {afford} 块，处理到哪算哪"
+        out.append({
+            "action": "施药", "label": f"一键施药（{n} 块）", "count": n, "hint": hint,
+            "can": afford > 0, "disabled_reason": f"票不够（每块 {DRUG_TICKETS}）",
+        })
+    n = count("手工")
+    if n:
+        out.append({
+            "action": "手工", "label": f"一键手工除虫（{n} 块）", "count": n,
+            "hint": "不花票；没捉干净的会更恼", "can": True, "disabled_reason": "",
+        })
+    n = count("补网")
+    if n:
+        twine = int(stock.get("drift_twine") or 0)
+        hint = f"{n} 座棚 · 每座漂绳×1"
+        if twine < n:
+            hint += f"；漂绳只够 {twine} 座，处理到哪算哪"
+        out.append({
+            "action": "补网", "label": f"一键补网（{n} 座）", "count": n, "hint": hint,
+            "can": twine > 0, "disabled_reason": "背包缺漂绳",
+        })
+    n = count("填土")
+    if n:
+        compost = int(stock.get("compost") or 0)
+        afford = min(n, tickets // SINKHOLE_FILL_TICKETS, compost // SINKHOLE_FILL_COMPOST)
+        hint = f"{n} 处地陷 · 每处堆肥×{SINKHOLE_FILL_COMPOST}+{SINKHOLE_FILL_TICKETS} 票"
+        if afford < n:
+            hint += f"；只够 {afford} 处，处理到哪算哪"
+        out.append({
+            "action": "填土", "label": f"一键填土（{n} 处）", "count": n, "hint": hint,
+            "can": afford > 0, "disabled_reason": "缺堆肥或票不够",
+        })
+    return out
+
+
 def pest_row_for_api(
     plot: dict[str, Any],
     *,
@@ -400,3 +590,4 @@ def yield_mult(plot: dict[str, Any]) -> float:
     base = float(meta.get("yield_penalty") or 0.85)
     lv = int(plot.get("pest_level") or 1)
     return max(0.35, base - 0.05 * (lv - 1))
+

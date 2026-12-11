@@ -27,7 +27,12 @@ export function openFarmEvents(wrap, onSnapshot) {
   function pestBlock() {
     const pests = data?.pests || [];
     if (!pests.length) return "";
+    const batch = data?.pest_batch || [];
     return `<h4>待处理虫害</h4>
+      ${batch.length ? `<article><h4>一键治虫</h4><p class="island-farm-event-note">份地、果园、温室里有虫的一块块处置，每块照单块扣票扣料；不够了处理到哪算哪。拔除、先不管仍在下面单块点。</p>
+        <div class="island-farm-event-actions">
+        ${batch.map(act => `<button type="button" data-pest-batch="${esc(act.action)}" ${act.can ? "" : "disabled"}>${esc(act.label)}${act.hint ? `（${esc(act.hint)}）` : ""}${act.can ? "" : `（${esc(act.disabled_reason || "不可用")}）`}</button>`).join("")}
+        </div></article>` : ""}
       ${pests.map(row => `<article><h4>${esc(row.emoji)} ${esc(row.label)} · ${esc(row.pest_name)} Lv${esc(row.level)}</h4>
         <div class="island-farm-event-actions">
         ${(row.actions || []).map(act => `<button type="button" data-pest-slot="${esc(row.slot)}" data-pest-action="${esc(act.action)}" ${act.can ? "" : "disabled"}>${esc(act.label)}${act.hint ? `（${esc(act.hint)}）` : ""}${act.can ? "" : `（${esc(act.disabled_reason || "不可用")}）`}</button>`).join("")}
@@ -44,7 +49,7 @@ export function openFarmEvents(wrap, onSnapshot) {
       <div class="island-farm-event-tools"><span>${data ? `口袋 ${esc(data.tickets)} 票` : "正在读取…"}</span><button type="button" data-refresh-events ${busy || loading || selection ? "disabled" : ""}>刷新</button></div>
       <p role="status">${esc(notice)}</p>
       <div class="island-farm-event-list">
-      ${selection ? `<article><h4>${selection.action && selection.row?.pest_key ? `确认处置 · ${esc(selection.row.label)} ${esc(selection.row.pest_name)}` : `确认处理 · ${esc(selection.row.label)}`}</h4><p>${selection.action && selection.row?.pest_key ? `${esc(selection.actionLabel || selection.action)}，只处置这一块。施药会扣票；拔除会清虫但作物也没了。` : `${esc(selection.label)}，只处理这一条意外。已经发生的损失不会返还。`}</p><button type="button" data-confirm-repair ${busy ? "disabled" : ""}>${busy ? "处理中…" : "确认处理"}</button><button type="button" data-cancel-repair ${busy ? "disabled" : ""}>先不忙</button></article>` : `
+      ${selection?.batch ? `<article><h4>确认一键 · ${esc(selection.actionLabel)}</h4><p>${esc(selection.hint || "")}。逐块处置，每块照单块扣，不打折；资源不够就停在那一块，没处理的留着。</p><button type="button" data-confirm-repair ${busy ? "disabled" : ""}>${busy ? "处理中…" : "确认处理"}</button><button type="button" data-cancel-repair ${busy ? "disabled" : ""}>先不忙</button></article>` : selection ? `<article><h4>${selection.action && selection.row?.pest_key ? `确认处置 · ${esc(selection.row.label)} ${esc(selection.row.pest_name)}` : `确认处理 · ${esc(selection.row.label)}`}</h4><p>${selection.action && selection.row?.pest_key ? `${esc(selection.actionLabel || selection.action)}，只处置这一块。施药会扣票；拔除会清虫但作物也没了。` : `${esc(selection.label)}，只处理这一条意外。已经发生的损失不会返还。`}</p><button type="button" data-confirm-repair ${busy ? "disabled" : ""}>${busy ? "处理中…" : "确认处理"}</button><button type="button" data-cancel-repair ${busy ? "disabled" : ""}>先不忙</button></article>` : `
         ${pestBlock()}
         <h4>待处理意外</h4>
         ${rows.map(row => `<article><h4>#${esc(row.id)} · ${esc(row.label)}</h4><p>${esc(row.detail)}</p><div class="island-farm-event-actions">
@@ -75,6 +80,17 @@ export function openFarmEvents(wrap, onSnapshot) {
         if (!row) return;
         const act = (row.actions || []).find(a => a.action === action);
         selection = { row, action, actionLabel: act?.label || action };
+        clearTimeout(timer);
+        draw();
+      };
+    });
+    host.querySelectorAll("[data-pest-batch]").forEach(button => {
+      button.onclick = () => {
+        if (busy || button.disabled) return;
+        const action = button.dataset.pestBatch;
+        const act = (data?.pest_batch || []).find(a => a.action === action);
+        if (!act) return;
+        selection = { batch: true, action, actionLabel: act.label || action, hint: act.hint || "" };
         clearTimeout(timer);
         draw();
       };
@@ -116,9 +132,14 @@ export function openFarmEvents(wrap, onSnapshot) {
     clearTimeout(timer);
     draw();
     try {
-      const result = choice.action && choice.row?.pest_key
-        ? await api.treatFarmPest(choice.row.slot, choice.action)
-        : await api.repairFarmEvent(choice.row.id, choice.payment);
+      if (choice.batch && typeof api.treatAllFarmPests !== "function") {
+        throw new Error("页面版本旧了，刷新地图后再点一键。");
+      }
+      const result = choice.batch
+        ? await api.treatAllFarmPests(choice.action)
+        : choice.action && choice.row?.pest_key
+          ? await api.treatFarmPest(choice.row.slot, choice.action)
+          : await api.repairFarmEvent(choice.row.id, choice.payment);
       if (!current()) return;
       data = result;
       notice = result.event?.narrative || "已处理。";
@@ -136,3 +157,4 @@ export function openFarmEvents(wrap, onSnapshot) {
   }
   refresh();
 }
+

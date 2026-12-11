@@ -371,6 +371,7 @@ async def event_snapshot(steward_id: int) -> dict[str, Any]:
             pests_mod.pest_row_for_api(dict(r), tickets=tickets, stock=stock)
             for r in pest_rows
         ]
+        pest_batch = pests_mod.batch_ui_actions(pest_rows, tickets=tickets, stock=stock)
         rows = await (await conn.execute(
             "SELECT * FROM steward_incidents WHERE steward_id=? AND resolved=0 ORDER BY created_at DESC, id DESC",
             (steward_id,),
@@ -396,6 +397,7 @@ async def event_snapshot(steward_id: int) -> dict[str, Any]:
         "ok": True,
         "tickets": tickets,
         "pests": pests,
+        "pest_batch": pest_batch,
         "incidents": incidents,
         "history": [
             {"id": r["id"], "text": views_human(r["text"]), "created_at": r["created_at"]}
@@ -435,6 +437,43 @@ async def pest_treat(api_key: str, key_id: int, slot: str, action: str) -> dict[
     return result
 
 
+async def pest_treat_all(api_key: str, key_id: int, action: str) -> dict[str, Any]:
+    """一键治虫：份地+果园+温室所有适用虫害逐块走 pests_mod.handle（和单块同一条扣费路径）。"""
+    import aiosqlite
+    from .. import plot_pests as pests_mod
+
+    act = pests_mod.normalize_batch_action(action)
+    if not act:
+        raise ApiError("BAD_REQUEST", "请选择一键处置方式（施药、手工、补网、通风、填土、围起来）。")
+    s = await _prepare(key_id)
+    async with db.connect() as conn:
+        conn.row_factory = aiosqlite.Row
+        try:
+            outcome = await pests_mod.handle_all(conn, s, act)
+        except ValueError as exc:
+            raise classify(exc) from exc
+        await conn.commit()
+    if not outcome["had_pests"]:
+        raise ApiError("NOT_READY", "现在没有虫害。", status=409)
+    narrative = pests_mod.format_batch(outcome)
+    result = await snapshot(api_key, s["id"])
+    result.update(await event_snapshot(s["id"]))
+    result["batch"] = {
+        "action": outcome["action"],
+        "treated": outcome["treated"],
+        "tickets_spent": outcome["tickets_spent"],
+        "stopped": outcome["stopped"],
+        "pending": outcome["pending"],
+        "remaining": outcome["remaining"],
+    }
+    result["event"] = {
+        "title": "一键治虫",
+        "narrative": views_human(narrative),
+        "kind": "farm",
+    }
+    return result
+
+
 async def repair_event(api_key: str, key_id: int, incident_id: int, payment: str) -> dict[str, Any]:
     from .. import events
 
@@ -450,3 +489,4 @@ async def repair_event(api_key: str, key_id: int, incident_id: int, payment: str
     result.update(await event_snapshot(s["id"]))
     result["event"] = {"title": "田间事件", "narrative": views_human(narrative), "kind": "farm"}
     return result
+
