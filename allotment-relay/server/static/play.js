@@ -1294,6 +1294,43 @@ function openMe() {
       }
     });
   }
+  const recoveryForm = $('play-recovery-form');
+  if (recoveryForm) {
+    const stateEl = $('play-recovery-state');
+    fetch('/api/keys/recovery-password', { headers: { Authorization: `Bearer ${state.key}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && stateEl) stateEl.textContent = data.set ? '（已设置，可改）' : '（还没设置）';
+      })
+      .catch(() => {});
+    recoveryForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('play-recovery-err');
+      err.classList.add('hidden');
+      const input = $('play-recovery-pw');
+      const pw = (input.value || '').trim();
+      if (pw.length < 8) {
+        err.classList.remove('hidden');
+        err.textContent = '找回密码至少 8 位';
+        return;
+      }
+      try {
+        const res = await fetch('/api/keys/recovery-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.key}` },
+          body: JSON.stringify({ password: pw }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '没存成');
+        input.value = '';
+        if (stateEl) stateEl.textContent = '（已设置，可改）';
+        setLog(data.text || '找回密码已设好。');
+      } catch (ex) {
+        err.classList.remove('hidden');
+        err.textContent = ex.message;
+      }
+    });
+  }
   const copyBtn = $('play-invite-copy');
   if (copyBtn) {
     copyBtn.addEventListener('click', () => {
