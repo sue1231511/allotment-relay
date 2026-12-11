@@ -20,6 +20,10 @@
         <label>邮箱地址
           <input id="email" type="email" required placeholder="you@example.com">
         </label>
+        <label>找回密码
+          <input id="recovery-password" type="password" required minlength="8" maxlength="128" placeholder="领凭证或在「这一号」里设的那个" autocomplete="current-password">
+        </label>
+        <p class="muted">没设过找回密码的号没法在这里找回。凭证还在手上的话，先去上手页头像「这一号」设一个。连错几次要等 15 分钟。</p>
         <button type="submit" class="btn primary full">找回凭证</button>
       </form>
       <div id="result" class="result hidden"></div>
