@@ -855,6 +855,7 @@ async def _cabinet_status_text(s: dict[str, Any]) -> str:
         for it, q in rows
     )
     lines = [f"{spoil_line}潮柜 {used}/{cap} 格（{len(rows)} 种货；每组最多 {stack_cap}，同种可多组）:".lstrip("\n")]
+    soon = 0
     for item, qty in rows:
         item_cap = item_stack_cap(item, stack_tier=int(s.get("satchel_stack_extra") or 0))
         info = expiry.get(item)
