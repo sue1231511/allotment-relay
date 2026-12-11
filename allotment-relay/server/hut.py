@@ -833,6 +833,7 @@ async def _cabinet_status_text(s: dict[str, Any]) -> str:
         await conn.commit()
         extra = await _cabinet_extra(conn, s["id"]) if installed else 0
         rows = await _cabinet_rows(conn, s["id"]) if installed else []
+        expiry = await traits_mod.storage_expiry(conn, s["id"], "cabinet") if installed else {}
     spoil_line = ("变质丢弃：" + "；".join(spoiled) + "\n") if spoiled else ""
     if not installed:
         return (
