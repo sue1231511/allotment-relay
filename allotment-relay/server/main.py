@@ -596,7 +596,9 @@ async def generate_key(request: Request, body: KeyRequest):
 async def recover_key(request: Request, body: KeyRequest):
     api_key = await db.recover_api_key(body.email)
     if not api_key:
-        raise HTTPException(status_code=404, detail="未找到该邮箱的凭证")
+        recovery.note_failure(ip, email)
+        raise HTTPException(status_code=400, detail=recovery.RECOVER_FAIL_MSG)
+    recovery.clear_email_failures(email)
     await _observe_key(request, api_key, body.device_id)
     base = public_base_url(request).rstrip("/")
     return {"api_key": api_key, "mcp_url": f"{base}/mcp/?api_key={api_key}"}
