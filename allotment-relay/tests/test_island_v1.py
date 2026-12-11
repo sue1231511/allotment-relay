@@ -1320,7 +1320,7 @@ def test_island_page_is_modular() -> None:
     assert 'rel="preload"' in html
     assert "island-map.webp" in html
     assert html.count("lounge-embed.css?v=lounge-booth-fold1") == 1
-    assert "lounge.js?v=lounge-booth-fold1" in html
+    assert "lounge.js?v=lounge-board-del1" in html
     assert "island-time.js" in html
     assert 'include "partials/island-lounge.html"' in html
     lounge_embed = (ROOT / "server/templates/partials/island-lounge.html").read_text(encoding="utf-8")
