@@ -366,6 +366,8 @@ async def relay_manual() -> str:
         "  腌 / 晾：buy pickle_crock → install hard_N；buy fish_rack → install soft_N。hut_ops 腌 甘蓝 4 · 晾 鲭鱼 4",
         "    2 蔬菜→1 坛腌菜；2 同种生鱼→1 条鱼干。人类 /island 屋里栏能买、腌、晾。不是灶上 cook，也不是畜栏",
         "  潮柜满了 hut_ops 潮柜 扩（12票/格，顶 60）",
+        "  看柜（hut_ops 冰柜）每样货后面写还剩多久、几点坏，一天内要坏的标「快过期」；只看快坏的：hut_ops 冰柜 快过期（潮柜+冰箱，先坏的在前）",
+        "  潮柜、冰箱各装一台就够：潮柜格子跟人走（基础 30，扩到顶 60），冰箱固定 12 格，再买一台不叠格子。已经有一台（装着或在行囊）时 buy cabinet / buy fridge 会被挡下、不扣票；要加潮柜格子用 潮柜 扩",
         "  盐风矿灯 buy miner_lamp → install soft_N miner_lamp：崖矿挖精力 -1",
         "  工坊家具装上才生效：潮纹秤锤（公共物资+赶海）/ 铁锄刃（tend 当更好的锄）/ 夜光滤网（打捞少空）",
         "  满级升级礼潮冠 fit_tide_crest：装上意外略少、档信 +2。不能打不能买",
