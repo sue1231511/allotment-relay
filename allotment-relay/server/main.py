@@ -122,6 +122,7 @@ class KeyRequest(BaseModel):
     email: str
     invite_code: str = ""
     device_id: str = ""
+    recovery_password: str = ""
 
     @field_validator("email")
     @classmethod
@@ -550,9 +551,27 @@ class InviteBindRequest(BaseModel):
     device_id: str = ""
 
 
+class RecoverRequest(BaseModel):
+    """找回：邮箱 + 找回密码。不在模型里校验邮箱格式，错一律走同一句模糊提示。"""
+    email: str = ""
+    password: str = ""
+    device_id: str = ""
+
+
+class RecoveryPasswordRequest(BaseModel):
+    api_key: str = ""
+    password: str = ""
+
+
 @app.post("/api/keys/generate")
 async def generate_key(request: Request, body: KeyRequest):
     from . import invite as invite_mod
+    from . import recovery
+    if (body.recovery_password or "").strip():
+        try:
+            recovery.validate_password(body.recovery_password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     ip, hops = invite_mod.client_ip_and_hops(request)
     did = (body.device_id or "").strip() or invite_mod.device_from_cookie(request)
     try:
@@ -572,6 +591,10 @@ async def generate_key(request: Request, body: KeyRequest):
         ) from exc
     base = public_base_url(request).rstrip("/")
     row = await db.get_key_row(api_key)
+    recovery_set = False
+    if row and (body.recovery_password or "").strip():
+        await recovery.set_recovery_password(int(row["id"]), body.recovery_password)
+        recovery_set = True
     pending = ""
     if row:
         pending = str(row.get("pending_invite_code") or "")
@@ -579,6 +602,12 @@ async def generate_key(request: Request, body: KeyRequest):
         "api_key": api_key,
         "message": "凭证只显示一次，请立即保存。",
         "mcp_url": f"{base}/mcp/?api_key={api_key}",
+        "recovery_set": recovery_set,
+        "recovery_note": (
+            "找回密码已设好。凭证丢了去 /recover 填邮箱 + 找回密码。"
+            if recovery_set
+            else "没设找回密码：凭证丢了就没法自助找回。上岛后在上手页头像「这一号」里补设。"
+        ),
         "invite_ok": bool(pending),
         "invite_note": (
             "已记下引航码，登记上岛后会自动结关系。"
@@ -593,13 +622,57 @@ async def generate_key(request: Request, body: KeyRequest):
 
 
 @app.post("/api/keys/recover")
-async def recover_key(request: Request, body: KeyRequest):
-    api_key = await db.recover_api_key(body.email)
+async def recover_key(request: Request, body: RecoverRequest):
+    """邮箱 + 找回密码都对才返回凭证。失败一律同一句话；按 IP、按邮箱限流。"""
+    from . import invite as invite_mod
+    from . import recovery
+    ip, _ = invite_mod.client_ip_and_hops(request)
+    email = (body.email or "").strip().lower()
+    if recovery.is_limited(ip, email):
+        raise HTTPException(status_code=429, detail=recovery.RATE_LIMIT_MSG)
+    api_key = await recovery.recover_with_password(email, body.password)
     if not api_key:
-        raise HTTPException(status_code=404, detail="未找到该邮箱的凭证")
+        recovery.note_failure(ip, email)
+        raise HTTPException(status_code=400, detail=recovery.RECOVER_FAIL_MSG)
+    recovery.clear_email_failures(email)
     await _observe_key(request, api_key, body.device_id)
     base = public_base_url(request).rstrip("/")
     return {"api_key": api_key, "mcp_url": f"{base}/mcp/?api_key={api_key}"}
+
+
+async def _recovery_key_row(request: Request, body_key: str = "") -> dict:
+    from .v1.auth import extract_api_key, key_row
+    from .v1.errors import ApiError
+    try:
+        return await key_row(extract_api_key(request, body_key))
+    except ApiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+
+
+@app.get("/api/keys/recovery-password")
+async def recovery_password_status(request: Request):
+    """凭证放 Authorization: Bearer 或 X-API-Key。只回答设没设过。"""
+    from . import recovery
+    row = await _recovery_key_row(request)
+    return {"ok": True, "set": await recovery.has_recovery_password(int(row["id"]))}
+
+
+@app.post("/api/keys/recovery-password")
+async def recovery_password_set(request: Request, body: RecoveryPasswordRequest):
+    """凭证即身份：带当前凭证就能设置或改找回密码，不要旧密码。改了旧的立刻作废。"""
+    from . import recovery
+    row = await _recovery_key_row(request, body.api_key)
+    key_id = int(row["id"])
+    had = await recovery.has_recovery_password(key_id)
+    try:
+        await recovery.set_recovery_password(key_id, body.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "ok": True,
+        "set": True,
+        "text": "找回密码已改好，旧的已作废。" if had else "找回密码已设好。",
+    }
 
 
 @app.get("/api/public/stats")

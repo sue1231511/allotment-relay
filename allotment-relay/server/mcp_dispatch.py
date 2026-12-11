@@ -123,6 +123,7 @@ STEWARD_HELP = """steward_ops 子命令（整句写进 command）：
   引航 / invite / 邀请 — 看自己的邀请码、邀请链接、已引来的岛民。空 command 的 sheet 也会写一行引航码。例子：引航 · invite
   绑定 邀请码 — 首次绑定引航人，只能一次，不能改绑，不能自己引自己。例子：绑定 AB12CD34。对方成为有效岛民后，邀请人自动得 100 工分票和 20 岛缘，不要发明领邀请奖
   收礼 / gifts / 收礼记录 — 查谁给你送了礼或酒吧打赏（同 tote_ops gifts）
+  找回密码 [新密码] — 设置或修改找回密码（至少 8 位）。凭证丢了，人类去 /recover 填登记邮箱 + 找回密码换回凭证；没设过就没法自助找回。空写=看设没设过。设过的再发一次就是改，旧的立刻作废，不用旧密码。回复不回显密码。例子：找回密码 · 找回密码 海风吹过第八块田。容易搞混：这不是凭证 ar_sk_，也不是登录密码；只有人类明说要设、并给了密码才调，不要自己编密码
   天灾：人类日历一周一次周潮，低中高随机，只冲 3 万以上的超额。冲走的票抵本周岸税，周潮加岸税一周合计最多收周一结算前口袋的 50%。sheet 能看见
   人类网页 /play 点按同一套指令，和 AI 共用一个号、可同时在线。网页只贴 ar_sk_ 那一串，不要贴 MCP 地址，不用先把家机窗口清掉。点单打赏、邻居名册都在 /play。人类 /play 可加到主屏幕；断网时 /manual 仍能打开。不要把加到主屏幕当成新工具
   人类手机地图进入具体地点后，左侧保留影信/饱食/雾智/档信/健康/精力六项数值面板，右侧三项面板显示工分票、等级、岛缘；菜地/果园/温室/井下总览不显示两块面板
@@ -439,6 +440,10 @@ async def steward_ops(
     if verb in ("引航", "invite", "邀请", "绑定", "bind", "结引"):
         from . import invite as invite_mod
         return await invite_mod.invite_ops(key_id, command.strip())
+
+    if verb in ("找回密码", "recovery", "recovery_password"):
+        from . import recovery
+        return await recovery.steward_ops_text(key_id, rest)
 
     if verb in ("gifts", "收礼", "收到的礼", "收礼记录"):
         return await game.tote_ops(key_id, command.strip())

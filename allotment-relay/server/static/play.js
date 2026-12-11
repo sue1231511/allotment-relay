@@ -1199,6 +1199,14 @@ function openMe() {
       <button type="submit" class="play-mini-btn primary">保存座右铭 / 肖像</button>
       <p class="error hidden" id="play-profile-err"></p>
     </form>
+    <form id="play-recovery-form" class="play-rename">
+      <label>找回密码 <small class="muted" id="play-recovery-state"></small>
+        <input id="play-recovery-pw" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，自己记住">
+      </label>
+      <p class="muted">凭证丢了，去 <a href="/recover">/recover</a> 填登记邮箱 + 找回密码换回。没设就没法自助找回。设过的再存一次就是改，旧的立刻作废。</p>
+      <button type="submit" class="play-mini-btn primary">保存找回密码</button>
+      <p class="error hidden" id="play-recovery-err"></p>
+    </form>
     <p>精力 ${m.energy || 0}/${m.energy_max || 100} · 工分票 ${d.tickets}</p>
     <p style="margin-top:6px">岛缘 ${d.island_bond ?? m.island_bond ?? 0} ∞${d.bond_flavor ? ' · ' + esc(d.bond_flavor) : ''}</p>
     <p style="margin-top:6px">饱食 ${m.satiety ?? '—'} · 雾智 ${m.mist_wit ?? '—'} · 档信 ${m.standing ?? '—'}</p>
@@ -1288,6 +1296,43 @@ function openMe() {
         const data = await api('steward_ops', cmd);
         applySnap(data, data.text || '资料已修订');
         openMe();
+      } catch (ex) {
+        err.classList.remove('hidden');
+        err.textContent = ex.message;
+      }
+    });
+  }
+  const recoveryForm = $('play-recovery-form');
+  if (recoveryForm) {
+    const stateEl = $('play-recovery-state');
+    fetch('/api/keys/recovery-password', { headers: { Authorization: `Bearer ${state.key}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && stateEl) stateEl.textContent = data.set ? '（已设置，可改）' : '（还没设置）';
+      })
+      .catch(() => {});
+    recoveryForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('play-recovery-err');
+      err.classList.add('hidden');
+      const input = $('play-recovery-pw');
+      const pw = (input.value || '').trim();
+      if (pw.length < 8) {
+        err.classList.remove('hidden');
+        err.textContent = '找回密码至少 8 位';
+        return;
+      }
+      try {
+        const res = await fetch('/api/keys/recovery-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.key}` },
+          body: JSON.stringify({ password: pw }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '没存成');
+        input.value = '';
+        if (stateEl) stateEl.textContent = '（已设置，可改）';
+        setLog(data.text || '找回密码已设好。');
       } catch (ex) {
         err.classList.remove('hidden');
         err.textContent = ex.message;

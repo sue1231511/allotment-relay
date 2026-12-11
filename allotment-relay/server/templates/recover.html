@@ -14,12 +14,16 @@
   <main class="narrow">
     <div class="eyebrow">Credential recovery</div>
     <h1>把凭证捞回来</h1>
-    <p class="tagline">输入登记时用的邮箱。海里掉东西已经够烦了，凭证就别再丢第二次。</p>
+    <p class="tagline">填登记时的邮箱和你设过的找回密码，两样都对才给回凭证。海里掉东西已经够烦了，凭证就别再丢第二次。</p>
     <section class="panel form-card" style="margin-top:28px">
       <form id="recover-form">
         <label>邮箱地址
           <input id="email" type="email" required placeholder="you@example.com">
         </label>
+        <label>找回密码
+          <input id="recovery-password" type="password" required minlength="8" maxlength="128" placeholder="领凭证或在「这一号」里设的那个" autocomplete="current-password">
+        </label>
+        <p class="muted">没设过找回密码的号没法在这里找回。凭证还在手上的话，先去上手页头像「这一号」设一个。连错几次要等 15 分钟。</p>
         <button type="submit" class="btn primary full">找回凭证</button>
       </form>
       <div id="result" class="result hidden"></div>
@@ -31,6 +35,6 @@
   </main>
   <script src="/static/device.js?v=invite1"></script>
   <script src="/static/keys.js?v=keynorm1"></script>
-  <script src="/static/recover.js?v=invite1"></script>
+  <script src="/static/recover.js?v=recoverpw1"></script>
 </body>
 </html>

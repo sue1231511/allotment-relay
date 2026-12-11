@@ -23,6 +23,10 @@
         <label>邀请码（选填）
           <input id="invite-code" type="text" maxlength="16" placeholder="有人引你来就填" value="{{ invite_code or '' }}" autocomplete="off">
         </label>
+        <label>找回密码（选填，至少 8 位）
+          <input id="recovery-password" type="password" minlength="8" maxlength="128" placeholder="自己记住；凭证丢了靠它找回" autocomplete="new-password">
+        </label>
+        <p class="muted">凭证丢了，要填<strong>邮箱 + 找回密码</strong>才能找回。不填也能领，以后在上手页「这一号」补设。</p>
         <button type="submit" class="btn primary full">签发 ar_sk 凭证</button>
       </form>
       <div id="result" class="result hidden"></div>
@@ -34,6 +38,6 @@
   </main>
   <script src="/static/device.js?v=invite1"></script>
   <script src="/static/keys.js?v=keynorm1"></script>
-  <script src="/static/register.js?v=invite1"></script>
+  <script src="/static/register.js?v=recoverpw1"></script>
 </body>
 </html>

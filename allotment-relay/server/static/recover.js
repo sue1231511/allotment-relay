@@ -1,6 +1,7 @@
 document.getElementById("recover-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("email").value.trim();
+  const password = (document.getElementById("recovery-password")?.value || "").trim();
   const result = document.getElementById("result");
   result.classList.remove("hidden");
   result.innerHTML = "查询中…";
@@ -8,7 +9,7 @@ document.getElementById("recover-form").addEventListener("submit", async (e) => 
     const res = await fetch("/api/keys/recover", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, device_id: (typeof getOrCreateDeviceId === 'function' ? getOrCreateDeviceId() : '') }),
+      body: JSON.stringify({ email, password, device_id: (typeof getOrCreateDeviceId === 'function' ? getOrCreateDeviceId() : '') }),
     });
     const text = await res.text();
     let data;
