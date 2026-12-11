@@ -38,6 +38,11 @@ class FarmPestTreatBody(BaseModel):
     api_key: str = ""
 
 
+class FarmPestTreatAllBody(BaseModel):
+    action: str = Field(min_length=1, description="一键治虫：施药|手工|补网|通风|填土|围起来")
+    api_key: str = ""
+
+
 class ShoreBody(BaseModel):
     mode: str = "net"
     api_key: str = ""
