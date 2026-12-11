@@ -1775,4 +1775,3 @@ window.playLounge = {
 if (document.body.classList.contains('lounge-page')) {
   window.playLounge.start();
 }
-
