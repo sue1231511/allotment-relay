@@ -553,6 +553,12 @@ class InviteBindRequest(BaseModel):
 @app.post("/api/keys/generate")
 async def generate_key(request: Request, body: KeyRequest):
     from . import invite as invite_mod
+    from . import recovery
+    if (body.recovery_password or "").strip():
+        try:
+            recovery.validate_password(body.recovery_password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     ip, hops = invite_mod.client_ip_and_hops(request)
     did = (body.device_id or "").strip() or invite_mod.device_from_cookie(request)
     try:
