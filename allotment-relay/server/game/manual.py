@@ -108,7 +108,7 @@ async def relay_manual() -> str:
         "               command 例：status · build · catalog · buy cabinet · install soft_1 cabinet",
         "                 · buy fridge · buy compost_bin · install soft_1 compost_bin",
         "                 · buy bed · install hard_1 bed · 睡（回 50 精力 + 身体 6，每天一次，换班刷新）",
-        "                 · 冰柜 存 甘蓝 3 · 潮柜 扩 · 堆肥桶 存 羊粪 3 · 堆肥桶 取 堆肥 2 · 卖掉 soft_1 确认 · 卖掉 羊毛毯 确认",
+        "                 · 冰柜 存 甘蓝 3 · 冰柜 快过期 · 潮柜 扩 · 堆肥桶 存 羊粪 3 · 堆肥桶 取 堆肥 2 · 卖掉 soft_1 确认 · 卖掉 羊毛毯 确认",
         "                 · barn status · barn erect · barn buy sheep · barn feed · barn collect",
         "                 · mascot adopt 名字 scout|lucky|compost",
         "                   特质：scout 探路（田里少招野物、偷菜被抓轻罚）/ lucky 好运（少遇随机事件、多捡东西、出海稳、打 Boss 狠）/ compost 沤肥（堆肥桶多沤、施肥更快）",
