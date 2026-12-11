@@ -857,7 +857,15 @@ async def _cabinet_status_text(s: dict[str, Any]) -> str:
     lines = [f"{spoil_line}潮柜 {used}/{cap} 格（{len(rows)} 种货；每组最多 {stack_cap}，同种可多组）:".lstrip("\n")]
     for item, qty in rows:
         item_cap = item_stack_cap(item, stack_tier=int(s.get("satchel_stack_extra") or 0))
-        lines.append(f"  {item_label(item)}（{item}） {format_stack_qty(qty, item_cap)}")
+        info = expiry.get(item)
+        if traits_mod.expiry_level(info):
+            soon += 1
+        lines.append(
+            f"  {item_label(item)}（{item}） {format_stack_qty(qty, item_cap)}"
+            f" · {traits_mod.expiry_text(info, qty)}"
+        )
+    if soon:
+        lines.append(f"⚠ {soon} 样一天内过期，先吃先卖：hut_ops 冰柜 快过期")
     lines.append("取：hut_ops 冰柜 取 物品 [数量]")
     if cap < config.CABINET_SLOTS_MAX:
         lines.append(expand_hint)
