@@ -1720,6 +1720,9 @@ async def hut_ops(key_id: int, command: str) -> str:
             )
         fit_item = f"fit_{key}"
         async with db.connect() as conn:
+            blocked = await storage_buy_block(conn, s["id"], key)
+            if blocked:
+                raise ValueError(blocked)
             cur = await conn.execute("SELECT tickets FROM stewards WHERE id=?", (s["id"],))
             if (await cur.fetchone())[0] < meta["cost"]:
                 raise ValueError(f"购买需要 {meta['cost']} 票")
