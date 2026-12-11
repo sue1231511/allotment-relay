@@ -2919,6 +2919,7 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
                 can=True,
                 target=item_label(item),
                 qty=qty,
+                warn=traits_mod.expiry_level(info),
             ))
         for item, qty in (stock or {}).items():
             n = int(qty or 0)
