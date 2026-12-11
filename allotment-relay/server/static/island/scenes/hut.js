@@ -169,8 +169,12 @@ function sku(row) {
     }
   }
   if (kind === "quota") extra += " is-span";
+  // 潮柜/冰箱：一天内过期 warn=soon，已到期 warn=spoiled，高亮提醒先吃先卖
+  if (row.warn === "soon") extra += " is-warn";
+  if (row.warn === "spoiled") extra += " is-warn is-spoiled";
+  const tip = row.warn ? ` title="${esc(row.detail || note)}"` : "";
   const cls = `island-shop-sku ${off}${extra}`.trim();
-  return `<button type="button" class="${cls}" data-act="${esc(kind)}" data-target="${esc(row.target || "")}" data-id="${esc(row.id || "")}" data-qty="${esc(String(row.qty || 0))}">
+  return `<button type="button" class="${cls}"${tip} data-act="${esc(kind)}" data-target="${esc(row.target || "")}" data-id="${esc(row.id || "")}" data-qty="${esc(String(row.qty || 0))}">
     <span class="island-shop-emoji">${esc(row.emoji || "·")}</span>
     <span class="island-shop-name"><b>${esc(row.name)}</b><small>${esc(note)}</small></span>
     <span class="island-shop-price">${esc(price)}</span>

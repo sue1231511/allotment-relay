@@ -1314,8 +1314,8 @@ def test_island_page_is_modular() -> None:
     assert "warmScenesInBackground" in (ROOT / "server/static/island/boot.js").read_text(encoding="utf-8")
     assert "warmScenesLater" in app
     assert "waitScenePics" in app
-    assert html.count("island.css?v=icons1") == 1
-    assert html.count("app.js?v=icons1") == 1
+    assert html.count("island.css?v=fridge-expiry1") == 1
+    assert html.count("app.js?v=fridge-expiry1") == 1
     assert html.count("boot.js?v=keynorm1") == 1
     assert 'rel="preload"' in html
     assert "island-map.webp" in html
@@ -1381,7 +1381,7 @@ def test_island_page_is_modular() -> None:
     assert "去上手页" not in hut_js
     assert "api.hutAct" in app
     assert "keepHut" in app
-    assert 'hut.js?v=bottles-cozy1' in app
+    assert 'hut.js?v=fridge-expiry1' in app
     assert "kind === \"cook_mix\"" in app
     assert "openHut" in app
     assert "renderHut" in app

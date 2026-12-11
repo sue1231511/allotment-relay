@@ -1629,6 +1629,18 @@ body.island-app.is-playing.is-yards .island-actionbar {
   grid-column: 1 / -1;
 }
 
+/* 潮柜/冰箱：一天内过期的格子 */
+.island-shop-sku.is-warn {
+  box-shadow: inset 0 0 0 1px rgba(240, 168, 72, .95), 0 6px 14px rgba(10, 16, 22, .22);
+  background: rgba(64, 40, 18, .88);
+}
+.island-shop-sku.is-warn .island-shop-name small { color: #ffc978; }
+.island-shop-sku.is-spoiled {
+  box-shadow: inset 0 0 0 1px rgba(232, 96, 80, .95), 0 6px 14px rgba(10, 16, 22, .22);
+  background: rgba(66, 24, 22, .88);
+}
+.island-shop-sku.is-spoiled .island-shop-name small { color: #ff9a8a; }
+
 .island-shop-emoji { display: none; }
 .island-shop-name { min-width: 0; max-width: 100%; }
 .island-shop-name b,

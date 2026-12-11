@@ -885,6 +885,91 @@ async def purge_storage(
     return notes
 
 
+# ═══ 柜子/冰箱里的到期提示（只读，不改变质规则）══════════════════════════
+# 潮柜里作物约 5.4 天、鱼约 2.7 天，冰箱熟菜约 2.6 天；剩不到一天算「快过期」。
+STORAGE_SOON_SECONDS = 24 * 3600
+
+
+def fmt_left(sec: int) -> str:
+    """剩余时长：2天3小时 / 5小时 / 40分钟。"""
+    sec = max(0, int(sec))
+    if sec >= 86400:
+        d, h = divmod(sec // 3600, 24)
+        return f"{d}天{h}小时" if h else f"{d}天"
+    if sec >= 3600:
+        return f"{sec // 3600}小时"
+    return f"{max(1, sec // 60)}分钟"
+
+
+async def storage_expiry(conn, steward_id: int, kind: str) -> dict[str, dict[str, int]]:
+    """潮柜(cabinet)/冰箱(fridge) 里每样货的到期信息（物品键 → 信息）。
+
+    first_at=最早一批的变质时刻，first_qty=那一批件数，soon_qty=剩不到一天（含已坏）的件数，
+    tracked=有保质期的件数。不会坏的货（干货、腌菜）不在结果里。"""
+    await ensure_trait_tables(conn)
+    rows = await (await conn.execute(
+        "SELECT item, qty, spoil_at FROM item_trait_batches "
+        "WHERE steward_id=? AND loc=? AND spoil_at>0 AND qty>0 ORDER BY spoil_at ASC, id ASC",
+        (steward_id, kind),
+    )).fetchall()
+    now = db.now()
+    out: dict[str, dict[str, int]] = {}
+    for it, qty, spoil_at in rows:
+        qty = int(qty or 0)
+        spoil_at = int(spoil_at or 0)
+        info = out.get(it)
+        if info is None:
+            info = out[it] = {"first_at": spoil_at, "first_qty": 0, "soon_qty": 0, "tracked": 0}
+        if spoil_at == info["first_at"]:
+            info["first_qty"] += qty
+        if spoil_at - now < STORAGE_SOON_SECONDS:
+            info["soon_qty"] += qty
+        info["tracked"] += qty
+    return out
+
+
+def expiry_level(info: dict[str, int] | None, now: int | None = None) -> str:
+    """'' 正常 · 'soon' 剩不到一天 · 'spoiled' 最早一批已经到期（下次开柜会丢）。"""
+    if not info:
+        return ""
+    now = db.now() if now is None else now
+    left = int(info["first_at"]) - now
+    if left <= 0:
+        return "spoiled"
+    if left < STORAGE_SOON_SECONDS:
+        return "soon"
+    return ""
+
+
+def expiry_short(info: dict[str, int] | None, now: int | None = None) -> str:
+    """网页格子里用的短说明：快过期 剩20小时 / 已到期 / 剩3天2小时 / 不会坏。"""
+    if not info:
+        return "不会坏"
+    now = db.now() if now is None else now
+    left = int(info["first_at"]) - now
+    if left <= 0:
+        return "已到期"
+    if left < STORAGE_SOON_SECONDS:
+        return f"快过期 剩{fmt_left(left)}"
+    return f"剩{fmt_left(left)}"
+
+
+def expiry_text(info: dict[str, int] | None, have: int | None = None, now: int | None = None) -> str:
+    """一行到期说明，例如「最早 3 份剩 20小时（12-12 05:00 坏）·快过期」。没有保质期返回「不会坏」。"""
+    if not info:
+        return "不会坏"
+    now = db.now() if now is None else now
+    left = int(info["first_at"]) - now
+    whole = have is not None and int(info["first_qty"]) >= int(have)
+    who = "" if whole else f"最早 {int(info['first_qty'])} 份"
+    if left <= 0:
+        return f"{who}已到期，开柜就丢".lstrip()
+    text = f"{who}剩 {fmt_left(left)}（{db.fmt_cst(int(info['first_at']))} 坏）"
+    if left < STORAGE_SOON_SECONDS:
+        text += "·快过期"
+    return text
+
+
 # ═══ 老存货补变质起点（一次性）══════════════════════════════════════════
 SPOIL_CLOCK_FLAG = "spoil_clock_backfill_v1"
 

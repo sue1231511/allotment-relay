@@ -75,6 +75,8 @@ STORAGE_USAGE = (
     "买冰箱：hut_ops buy fridge → install soft_N fridge（也可 buy 冰柜）。"
     f"潮柜基础 {config.CABINET_SLOTS} 格，满了 hut_ops 潮柜 扩（{config.CABINET_SLOT_COST}票/格，顶 {config.CABINET_SLOTS_MAX}）。"
     "粪便不能进潮柜，走 hut_ops 堆肥桶。"
+    "看一天内要坏的：hut_ops 冰柜 快过期。"
+    f"潮柜/冰箱各装一台就够，再买不叠格子（冰箱固定 {config.FRIDGE_SLOTS} 格）。"
 )
 
 COMPOST_BIN_ALIASES = {
@@ -833,6 +835,7 @@ async def _cabinet_status_text(s: dict[str, Any]) -> str:
         await conn.commit()
         extra = await _cabinet_extra(conn, s["id"]) if installed else 0
         rows = await _cabinet_rows(conn, s["id"]) if installed else []
+        expiry = await traits_mod.storage_expiry(conn, s["id"], "cabinet") if installed else {}
     spoil_line = ("变质丢弃：" + "；".join(spoiled) + "\n") if spoiled else ""
     if not installed:
         return (
@@ -855,9 +858,18 @@ async def _cabinet_status_text(s: dict[str, Any]) -> str:
         for it, q in rows
     )
     lines = [f"{spoil_line}潮柜 {used}/{cap} 格（{len(rows)} 种货；每组最多 {stack_cap}，同种可多组）:".lstrip("\n")]
+    soon = 0
     for item, qty in rows:
         item_cap = item_stack_cap(item, stack_tier=int(s.get("satchel_stack_extra") or 0))
-        lines.append(f"  {item_label(item)}（{item}） {format_stack_qty(qty, item_cap)}")
+        info = expiry.get(item)
+        if traits_mod.expiry_level(info):
+            soon += 1
+        lines.append(
+            f"  {item_label(item)}（{item}） {format_stack_qty(qty, item_cap)}"
+            f" · {traits_mod.expiry_text(info, qty)}"
+        )
+    if soon:
+        lines.append(f"⚠ {soon} 样一天内过期，先吃先卖：hut_ops 冰柜 快过期")
     lines.append("取：hut_ops 冰柜 取 物品 [数量]")
     if cap < config.CABINET_SLOTS_MAX:
         lines.append(expand_hint)
@@ -999,10 +1011,98 @@ async def cabinet_expand(s: dict[str, Any], n: int = 1) -> str:
     )
 
 
+async def storage_buy_block(conn: aiosqlite.Connection, steward_id: int, key: str) -> str | None:
+    """已经有潮柜/冰箱（装着或行囊里）时再买一台：格子不叠加，挡下并说清原因；可以买返回 None。
+
+    潮柜格子跟人走（基础 + 扩格），冰箱固定格数；多一台都不会多一格，只占一个软装槽。"""
+    bare = _fitting_bare(key)
+    if bare not in ("cabinet", "fridge"):
+        return None
+    installed = [
+        slot for slot, k in (await _fittings(conn, steward_id)).items() if _fitting_bare(k) == bare
+    ]
+    row = await (await conn.execute(
+        "SELECT quantity FROM satchel WHERE steward_id=? AND item=?", (steward_id, f"fit_{bare}"),
+    )).fetchone()
+    in_bag = int(row[0]) if row else 0
+    if not installed and in_bag <= 0:
+        return None
+    where = f"已经装在 {'、'.join(sorted(installed))}" if installed else f"行囊里已经有 {in_bag} 台（hut_ops install soft_N {bare} 装上）"
+    if bare == "cabinet":
+        cap = cabinet_capacity(await _cabinet_extra(conn, steward_id))
+        if cap >= config.CABINET_SLOTS_MAX:
+            head = f"潮柜格子已到上限（{cap}/{config.CABINET_SLOTS_MAX} 格），买了不会叠加。"
+            tail = ""
+        else:
+            head = f"潮柜格子跟人走、不按台数算，再买一台不会叠加（现在 {cap}/{config.CABINET_SLOTS_MAX} 格）。"
+            tail = f"要加格用 hut_ops 潮柜 扩（{config.CABINET_SLOT_COST}票/格，顶 {config.CABINET_SLOTS_MAX}）。"
+        name = "潮柜"
+    else:
+        head = f"冰箱格子已到上限（固定 {config.FRIDGE_SLOTS} 格），买了不会叠加。"
+        tail = "冰箱旧了用 hut_ops 修冰箱。"
+        name = "冰箱"
+    return f"这次没买、没扣票：{head}你的{name}{where}。{tail}".rstrip()
+
+
+EXPIRING_VERBS = ("快过期", "快坏", "临期", "过期", "到期", "expiring", "soon")
+
+
+async def expiring_status(s: dict[str, Any]) -> str:
+    """潮柜 + 冰箱里一天内会坏的货，按先坏的排。只读：已经坏的照旧在开柜时丢掉。"""
+    from . import item_traits as traits_mod
+    from . import kitchen
+
+    async with db.connect() as conn:
+        has_cab = await has_cabinet(conn, s["id"])
+        has_fr = await has_fridge(conn, s["id"])
+        spoiled: list[str] = []
+        if has_cab:
+            spoiled += await traits_mod.purge_storage(conn, s["id"], "cabinet")
+        if has_fr:
+            spoiled += await traits_mod.purge_storage(conn, s["id"], "fridge")
+        await conn.commit()
+        found: list[tuple[int, str]] = []
+        if has_cab:
+            info_map = await traits_mod.storage_expiry(conn, s["id"], "cabinet")
+            for item, qty in await _cabinet_rows(conn, s["id"]):
+                info = info_map.get(item)
+                if traits_mod.expiry_level(info):
+                    found.append((int(info["first_at"]), (
+                        f"  潮柜 {item_label(item)}（{item}）x{qty} · {traits_mod.expiry_text(info, qty)}"
+                    )))
+        if has_fr:
+            info_map = await traits_mod.storage_expiry(conn, s["id"], "fridge")
+            rows = await (await conn.execute(
+                "SELECT dish_key, stars, SUM(quantity) FROM meal_storage "
+                "WHERE steward_id=? AND quantity>0 GROUP BY dish_key, stars",
+                (s["id"],),
+            )).fetchall()
+            for dish_key, stars, qty in rows:
+                info = info_map.get(kitchen._fridge_satchel_item(dish_key, int(stars)))  # noqa: SLF001
+                if traits_mod.expiry_level(info):
+                    found.append((int(info["first_at"]), (
+                        f"  冰箱 {kitchen._fridge_label(dish_key, int(stars))} x{int(qty)}"  # noqa: SLF001
+                        f" · {traits_mod.expiry_text(info, int(qty))}"
+                    )))
+    head = ("变质丢弃：" + "；".join(spoiled) + "\n") if spoiled else ""
+    if not has_cab and not has_fr:
+        return head + "还没装潮柜或冰箱。hut_ops buy cabinet（生鲜）/ buy fridge（熟菜）→ install soft_N 键名"
+    if not found:
+        return head + "柜子和冰箱里没有一天内会坏的货。全部明细：hut_ops 冰柜"
+    found.sort(key=lambda x: x[0])
+    lines = [f"{head}一天内过期 {len(found)} 样（先坏的在前）:"]
+    lines += [line for _, line in found]
+    lines.append("取出来吃/卖：hut_ops 冰柜 取 物品 [数量]。存取不会重新计时。")
+    return "\n".join(lines)
+
+
 async def cabinet_command(s: dict[str, Any], rest: list[str]) -> str:
     verb = rest[0].lower() if rest else "status"
     if verb in ("status", "list", "看", "柜子", "潮柜", "冰柜", "冰箱"):
         return await storage_status(s)
+
+    if verb in EXPIRING_VERBS:
+        return await expiring_status(s)
 
     if verb in ("扩", "扩容", "加格", "买格", "expand"):
         n = 1
@@ -1720,6 +1820,9 @@ async def hut_ops(key_id: int, command: str) -> str:
             )
         fit_item = f"fit_{key}"
         async with db.connect() as conn:
+            blocked = await storage_buy_block(conn, s["id"], key)
+            if blocked:
+                raise ValueError(blocked)
             cur = await conn.execute("SELECT tickets FROM stewards WHERE id=?", (s["id"],))
             if (await cur.fetchone())[0] < meta["cost"]:
                 raise ValueError(f"购买需要 {meta['cost']} 票")
@@ -1850,6 +1953,14 @@ async def hut_ops(key_id: int, command: str) -> str:
         dumped = 0
         compost_dumped = 0
         async with db.connect() as conn:
+            if key in ("cabinet", "fridge") and await _has_named_fitting(
+                conn, s["id"], key, except_slot=slot,
+            ):
+                name = "潮柜" if key == "cabinet" else "冰箱"
+                raise ValueError(
+                    f"已经装了一台{name}，再装一台不会多一格，只占一个软装槽。"
+                    f"多的那台留在行囊，要卖先 hut_ops 卖掉 列清单再挑。"
+                )
             if not await db.take_item(conn, s["id"], fit_item, 1):
                 if meta.get("craft_only"):
                     raise ValueError(
@@ -2011,8 +2122,9 @@ def _sku(
     can: bool = False,
     target: str = "",
     qty: int = 0,
+    warn: str = "",
 ) -> dict[str, Any]:
-    return {
+    row = {
         "id": sid,
         "kind": kind,
         "name": name,
@@ -2024,6 +2136,20 @@ def _sku(
         "target": target,
         "qty": int(qty or 0),
     }
+    if warn:
+        # 'soon' 一天内过期 / 'spoiled' 已到期；网页按这个高亮
+        row["warn"] = warn
+    return row
+
+
+def _expiry_note(where: str, qty: int, info: dict[str, int] | None) -> str:
+    """潮柜/冰箱格子的小字：快过期的把提醒放前面，免得窄屏截掉。"""
+    from . import item_traits as traits_mod
+
+    short = traits_mod.expiry_short(info)
+    if traits_mod.expiry_level(info):
+        return f"{short} · {where} {qty}"
+    return f"{where} {qty} · {short}"
 
 
 def _item_emoji(item: str) -> str:
@@ -2906,19 +3032,25 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
         used = 0
         from .catalog import stacks_needed
         tier = int(s.get("satchel_stack_extra") or 0)
-        for item, qty in rows:
+        from . import item_traits as traits_mod
+        cab_expiry = await traits_mod.storage_expiry(conn, s["id"], "cabinet")
+        for item, qty in sorted(
+            rows, key=lambda r: (cab_expiry[r[0]]["first_at"] if r[0] in cab_expiry else 1 << 62),
+        ):
             used += stacks_needed(qty, item_stack_cap(item, stack_tier=tier))
+            info = cab_expiry.get(item)
             cab_items.append(_sku(
                 sid=f"take-{item}",
                 kind="take",
                 name=item_label(item),
                 emoji=_item_emoji(item),
-                note=f"柜里 {qty}",
-                detail="取回行囊。",
+                note=_expiry_note("柜里", qty, info),
+                detail=f"{traits_mod.expiry_text(info, qty)}。取回行囊，存取不会重新计时。",
                 price="取",
                 can=True,
                 target=item_label(item),
                 qty=qty,
+                warn=traits_mod.expiry_level(info),
             ))
         for item, qty in (stock or {}).items():
             n = int(qty or 0)
@@ -2939,6 +3071,18 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
                 can=True,
                 target=item_label(item),
                 qty=n,
+            ))
+        if cap >= config.CABINET_SLOTS_MAX:
+            cab_items.append(_sku(
+                sid="cab-cap",
+                kind="look",
+                name="潮柜格子到顶了",
+                emoji="🗄️",
+                note=f"{used}/{cap} 格。格子已到上限，再买潮柜不会叠加。",
+                detail="格子跟人走、不按台数算。满了先取出来吃、卖。",
+                price="看",
+                can=True,
+                target="status",
             ))
         if cap < config.CABINET_SLOTS_MAX:
             cab_items.append(_sku(
@@ -3002,20 +3146,43 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
             (s["id"],),
         )).fetchall()
         conn.row_factory = prev_factory
-        for r in fridge_rows:
+        from . import item_traits as traits_mod
+        from .catalog import stacks_needed as _stacks
+        fr_expiry = await traits_mod.storage_expiry(conn, s["id"], "fridge")
+        fr_stack = item_stack_cap("dish_salt_crab_s4", stack_tier=int(s.get("satchel_stack_extra") or 0))
+        fr_used = sum(_stacks(int(r["quantity"] or 0), fr_stack) for r in fridge_rows)
+        cab_items.append(_sku(
+            sid="fridge-cap",
+            kind="look",
+            name="冰箱",
+            emoji="🧊",
+            note=f"{fr_used}/{config.FRIDGE_SLOTS} 格。冰箱固定 {config.FRIDGE_SLOTS} 格，再买一台不会叠加。",
+            detail="熟菜进冰箱。格子满了先取出来吃、卖。",
+            price="看",
+            can=True,
+            target="status",
+        ))
+
+        def _fr_key(r: Any) -> int:
+            info = fr_expiry.get(kitchen._fridge_satchel_item(r["dish_key"], int(r["stars"])))  # noqa: SLF001
+            return int(info["first_at"]) if info else 1 << 62
+
+        for r in sorted(fridge_rows, key=_fr_key):
             label = kitchen._fridge_label(r["dish_key"], r["stars"])
             q = int(r["quantity"] or 0)
+            info = fr_expiry.get(kitchen._fridge_satchel_item(r["dish_key"], int(r["stars"])))  # noqa: SLF001
             cab_items.append(_sku(
                 sid=f"fridge-take-{r['dish_key']}-{r['stars']}",
                 kind="take",
                 name=label,
                 emoji="🧊",
-                note=f"冰箱 {q}",
-                detail="取出回行囊。",
+                note=_expiry_note("冰箱", q, info),
+                detail=f"{traits_mod.expiry_text(info, q)}。取出回行囊，存取不会重新计时。",
                 price="取",
                 can=True,
                 target=label,
                 qty=q,
+                warn=traits_mod.expiry_level(info),
             ))
         for item, qty in (stock or {}).items():
             n = int(qty or 0)
@@ -3413,6 +3580,9 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
     cab_badge = ""
     if has_cab or has_fridge:
         cab_badge = str(sum(1 for row in cab_items if row["kind"] in ("put", "take"))) or ""
+        cab_soon = sum(1 for row in cab_items if row.get("warn"))
+        if cab_soon:
+            cab_badge = f"⚠{cab_soon}"
     tabs = [
         {"key": "home", "label": "屋里", "badge": "睡" if can_sleep else ""},
         {"key": "cook", "label": "灶", "badge": str(cook_ready) if cook_ready else ""},
