@@ -2024,6 +2024,20 @@ def _sku(
         "target": target,
         "qty": int(qty or 0),
     }
+    if warn:
+        # 'soon' 一天内过期 / 'spoiled' 已到期；网页按这个高亮
+        row["warn"] = warn
+    return row
+
+
+def _expiry_note(where: str, qty: int, info: dict[str, int] | None) -> str:
+    """潮柜/冰箱格子的小字：快过期的把提醒放前面，免得窄屏截掉。"""
+    from . import item_traits as traits_mod
+
+    short = traits_mod.expiry_short(info)
+    if traits_mod.expiry_level(info):
+        return f"{short} · {where} {qty}"
+    return f"{where} {qty} · {short}"
 
 
 def _item_emoji(item: str) -> str:
