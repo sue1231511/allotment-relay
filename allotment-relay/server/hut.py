@@ -3413,6 +3413,9 @@ async def player_view(conn: aiosqlite.Connection, s: dict[str, Any]) -> dict[str
     cab_badge = ""
     if has_cab or has_fridge:
         cab_badge = str(sum(1 for row in cab_items if row["kind"] in ("put", "take"))) or ""
+        cab_soon = sum(1 for row in cab_items if row.get("warn"))
+        if cab_soon:
+            cab_badge = f"⚠{cab_soon}"
     tabs = [
         {"key": "home", "label": "屋里", "badge": "睡" if can_sleep else ""},
         {"key": "cook", "label": "灶", "badge": str(cook_ready) if cook_ready else ""},
