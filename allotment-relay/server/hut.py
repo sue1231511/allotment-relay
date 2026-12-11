@@ -1004,6 +1004,9 @@ async def cabinet_command(s: dict[str, Any], rest: list[str]) -> str:
     if verb in ("status", "list", "看", "柜子", "潮柜", "冰柜", "冰箱"):
         return await storage_status(s)
 
+    if verb in EXPIRING_VERBS:
+        return await expiring_status(s)
+
     if verb in ("扩", "扩容", "加格", "买格", "expand"):
         n = 1
         if len(rest) > 1 and rest[1].isdigit():
