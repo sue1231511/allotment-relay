@@ -1865,4 +1865,3 @@ async def list_hall_messages(
         "booth_label": booth_label(HALL_KEY),
         "occupants": [],
     }
-
