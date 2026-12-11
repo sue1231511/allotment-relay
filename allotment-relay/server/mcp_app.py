@@ -233,4 +233,3 @@ def build_mcp_app():
     )
     app.add_middleware(ApiKeyMiddleware)
     return app, mcp._lowlevel_server.session_manager
-
