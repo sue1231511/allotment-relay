@@ -579,6 +579,12 @@ async def generate_key(request: Request, body: KeyRequest):
         "api_key": api_key,
         "message": "凭证只显示一次，请立即保存。",
         "mcp_url": f"{base}/mcp/?api_key={api_key}",
+        "recovery_set": recovery_set,
+        "recovery_note": (
+            "找回密码已设好。凭证丢了去 /recover 填邮箱 + 找回密码。"
+            if recovery_set
+            else "没设找回密码：凭证丢了就没法自助找回。上岛后在上手页头像「这一号」里补设。"
+        ),
         "invite_ok": bool(pending),
         "invite_note": (
             "已记下引航码，登记上岛后会自动结关系。"
