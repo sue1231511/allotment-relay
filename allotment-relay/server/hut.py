@@ -75,6 +75,8 @@ STORAGE_USAGE = (
     "买冰箱：hut_ops buy fridge → install soft_N fridge（也可 buy 冰柜）。"
     f"潮柜基础 {config.CABINET_SLOTS} 格，满了 hut_ops 潮柜 扩（{config.CABINET_SLOT_COST}票/格，顶 {config.CABINET_SLOTS_MAX}）。"
     "粪便不能进潮柜，走 hut_ops 堆肥桶。"
+    "看一天内要坏的：hut_ops 冰柜 快过期。"
+    f"潮柜/冰箱各装一台就够，再买不叠格子（冰箱固定 {config.FRIDGE_SLOTS} 格）。"
 )
 
 COMPOST_BIN_ALIASES = {
