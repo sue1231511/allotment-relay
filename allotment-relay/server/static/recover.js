@@ -1,6 +1,7 @@
 document.getElementById("recover-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("email").value.trim();
+  const password = (document.getElementById("recovery-password")?.value || "").trim();
   const result = document.getElementById("result");
   result.classList.remove("hidden");
   result.innerHTML = "查询中…";
