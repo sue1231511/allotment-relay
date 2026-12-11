@@ -2,6 +2,7 @@ document.getElementById("key-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("email").value.trim();
   const inviteCode = (document.getElementById("invite-code")?.value || peekInviteCode() || "").trim();
+  const recoveryPassword = (document.getElementById("recovery-password")?.value || "").trim();
   const result = document.getElementById("result");
   result.classList.remove("hidden");
   if (recoveryPassword && recoveryPassword.length < 8) {
