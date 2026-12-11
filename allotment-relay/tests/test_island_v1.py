@@ -1381,7 +1381,7 @@ def test_island_page_is_modular() -> None:
     assert "去上手页" not in hut_js
     assert "api.hutAct" in app
     assert "keepHut" in app
-    assert 'hut.js?v=bottles-cozy1' in app
+    assert 'hut.js?v=fridge-expiry1' in app
     assert "kind === \"cook_mix\"" in app
     assert "openHut" in app
     assert "renderHut" in app
